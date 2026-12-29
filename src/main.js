@@ -29,7 +29,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.08, 5000);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.08, 5000);
 const sky = new Sky(); sky.scale.setScalar(4500); scene.add(sky);
 const sun = new THREE.DirectionalLight('#fff3e0', 3);
 sun.castShadow = true;
@@ -122,7 +122,7 @@ setVolumes({ master: S.master, effects: S.effects, ambience: S.ambience });
 let world = null, named = [], places = [], graph = null, life = null, ride = null, acts = null, mapCanvas = null, MAPK = 1, map0 = [0, 0];
 let state = 'loading', player = null, look = loadLook(), seated = null, camMode = 'third';
 const pos = new THREE.Vector3(), vel = new THREE.Vector3(), titleCenter = new THREE.Vector3();
-let yaw = 0, camYaw = 0, camPitch = 0.32, camDist = 7.5, vy = 0, phase = 0, speedNow = 0, sprintLatch = false, lastStepPh = 0;
+let yaw = 0, camYaw = 0, camPitch = 0.24, camDist = 7.5, vy = 0, phase = 0, speedNow = 0, sprintLatch = false, lastStepPh = 0;
 const drone = { pos: new THREE.Vector3(), yaw: 0, vel: new THREE.Vector3(), flying: false, thrust: 0 };
 const focus = new THREE.Vector3();
 
@@ -355,16 +355,35 @@ function teleport(x, z, faceX, faceZ) {
   if (!ride || ride.mode === 'walk') { player.root.position.copy(pos); player.root.rotation.y = yaw; } else { ride.speed = 0; ride.animate(0, player, pos, yaw, 0); }
   snapCam = true;
 }
+// A sidewalk point with the whole building in view: on the walk network, 15-40 m from its walls.
+function startSpot(p) {
+  const wallDist = (x, z) => Math.min(...p.targets.map(([tx, tz]) => Math.hypot(tx - x, tz - z)));
+  const a0 = Math.random() * Math.PI * 2;
+  for (const want of [28, 20, 36]) for (let k = 0; k < 16; k++) {
+    const a = a0 + k / 16 * Math.PI * 2;
+    const n = graph.nearest(p.x + Math.cos(a) * (p.r + want), p.z + Math.sin(a) * (p.r + want), 30);
+    if (n < 0) continue;
+    const x = graph.x[n], z = graph.z[n], d = wallDist(x, z);
+    if (d < 15 || d > 40 || campus.insideBuilding(x, z) >= 0) continue;
+    // the first wall on the way to the building's centre must be the building's own
+    const t = campus.walls.firstHit(x, z, 1.7, p.x, p.z, 1.7);
+    const hx = x + (p.x - x) * t, hz = z + (p.z - z) * t;
+    if (t < 1 && wallDist(hx, hz) > 4 && !campus.walls.near(hx, hz, 0.5).size) continue;
+    if (t < 1 && Math.hypot(hx - x, hz - z) < d - 3) continue;
+    return [x, z];
+  }
+  return [p.x + Math.cos(a0) * (p.r + 20), p.z + Math.sin(a0) * (p.r + 20)];
+}
 function unstuck() {
   const n = graph.nearest(pos.x, pos.z, 400);
   if (n >= 0) teleport(graph.x[n], graph.z[n]);
   toast('Moved you to the nearest path');
 }
 function focusPos() { return ride?.mode === 'drone' ? drone.pos : pos; }
-function setMode(m) {
-  if (!ride || m === ride.mode) return;
+function setMode(m, force = false) {
+  if (!ride || (m === ride.mode && !force)) return;
   if (ride.mode === 'drone') { const d = ride.model('drone'); d.group.visible = false; d.remote.parent?.remove(d.remote); drone.flying = false; camMode = 'third'; }
-  if (camMode === 'third' && camPitch < 0.05) camPitch = 0.32;
+  if (camMode === 'third' && camPitch < 0.05) camPitch = 0.24;
   seated = null; vel.set(0, 0, 0); vy = 0; pos.y = 0;
   if (m === 'drone') {
     ride.set('walk', player, pos, yaw); ride.mode = 'drone';
@@ -399,12 +418,13 @@ const is = (a, e) => keysFor(S, a).includes(e.code);
 function startGame() {
   if ($('go').textContent === 'RESUME') { resume(); return; }
   initAudio();
-  const p = startPlace || places[0], a = Math.random() * Math.PI * 2;
-  teleport(p.x + Math.cos(a) * (p.r + 16), p.z + Math.sin(a) * (p.r + 16), p.x, p.z);
+  const p = startPlace || places[0];
+  const [sx, sz] = startSpot(p);
+  teleport(sx, sz, p.x, p.z);
   $('title').style.display = 'none'; document.body.classList.add('playing'); state = 'play';
   toast(`Welcome to ${p.name}`);
   showHowTo(false);
-  setMode('walk'); updateNextClass();
+  setMode('walk', true); updateNextClass();
 }
 $('go').onclick = startGame;
 function resume() { $('pause').classList.remove('open'); $('title').style.display = 'none'; document.body.classList.add('playing'); state = 'play'; }
@@ -467,7 +487,7 @@ $('bDown').addEventListener('pointerdown', () => keys.add('ShiftLeft')); $('bDow
 function toggleCamera() {
   if (ride.mode === 'drone') { camMode = camMode === 'fpv' ? 'third' : 'fpv'; toast(camMode === 'fpv' ? "Drone's-eye view" : 'Chase view'); camPitch = camMode === 'fpv' ? -0.25 : 0.3; return; }
   camMode = camMode === 'first' ? 'third' : 'first';
-  camPitch = camMode === 'first' ? 0 : 0.32;
+  camPitch = camMode === 'first' ? 0 : 0.24;
   if (camMode === 'third') camDist = MODES[ride.mode].cam;
   toast(camMode === 'first' ? 'First-person view' : 'Third-person view');
 }

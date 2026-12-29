@@ -28,20 +28,22 @@ function noise(g, w, h, n, a, colors) {
   g.globalAlpha = 1;
 }
 
-// Texas campus lawn: green with dry, sun-bleached patches.
+// Texas campus lawn: green with dry, sun-bleached patches. Every patch and speck wraps around the
+// edges, so the texture tiles with no visible seams or squares.
 export function grassTexture(base = '#6f8f3e') {
-  const [c, g] = canvas(256, 256);
-  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 28; i++) {
-    const r = rr(14, 46);
-    const gr = g.createRadialGradient(0, 0, 0, 0, 0, r);
-    const tone = rnd() < 0.5 ? 'rgba(160,150,80,0.22)' : 'rgba(40,80,25,0.20)';
-    gr.addColorStop(0, tone); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    for (const [ox, oy] of [[0, 0], [256, 0], [0, 256], [256, 256], [-256, 0], [0, -256]]) {
-      g.save(); g.translate(rr(0, 256) + ox * 0, rr(0, 256) + oy * 0); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore();
-    }
+  const N = 512;
+  const [c, g] = canvas(N, N);
+  g.fillStyle = base; g.fillRect(0, 0, N, N);
+  const wrapDraw = (x, y, r, fn) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) if (x + ox + r > 0 && x + ox - r < N && y + oy + r > 0 && y + oy - r < N) fn(x + ox, y + oy); };
+  for (let i = 0; i < 60; i++) {
+    const r = rr(30, 110), x = rr(0, N), y = rr(0, N);
+    const tone = rnd() < 0.5 ? 'rgba(150,145,80,0.13)' : 'rgba(40,80,25,0.13)';
+    wrapDraw(x, y, r, (px, py) => { const gr = g.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, tone); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(px - r, py - r, 2 * r, 2 * r); });
   }
-  noise(g, 256, 256, 9000, 0.35, ['#4e6b2a', '#87a24c', '#5d7a31', '#9aa860', '#3f5a22']);
+  const cols = ['#4e6b2a', '#87a24c', '#5d7a31', '#9aa860', '#3f5a22'];
+  g.globalAlpha = 0.33;
+  for (let i = 0; i < 36000; i++) { g.fillStyle = cols[(rnd() * cols.length) | 0]; const sz = rr(1, 2.6); g.fillRect(rnd() * N, rnd() * N, sz, sz); }
+  g.globalAlpha = 1;
   return toTexture(c);
 }
 

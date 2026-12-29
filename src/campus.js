@@ -270,8 +270,8 @@ export function buildCampus(world, scene, opts, progress = () => {}) {
   };
   const A = world.areas;
   const dbl = { side: THREE.FrontSide };
-  layer(polysGeo([...A.grass, ...A.park], 9), new THREE.MeshStandardMaterial({ map: T.grassTexture('#6c9440'), roughness: 1, ...dbl }), 1, 0.01);
-  layer(polysGeo(world.campus, 9), new THREE.MeshStandardMaterial({ map: T.grassTexture('#6a9140'), roughness: 1, ...dbl }), 0, 0.005);
+  layer(polysGeo([...A.grass, ...A.park], 22), new THREE.MeshStandardMaterial({ map: T.grassTexture('#6c9440'), roughness: 1, ...dbl }), 1, 0.01);
+  layer(polysGeo(world.campus, 22), new THREE.MeshStandardMaterial({ map: T.grassTexture('#6a9140'), roughness: 1, ...dbl }), 0, 0.005);
   layer(polysGeo(A.pitch, 12), new THREE.MeshStandardMaterial({ map: T.pitchTexture(), roughness: 0.95, ...dbl }), 2, 0.02);
   const parkTex = T.parkingTexture();
   layer(polysGeo(A.parking, 1), new THREE.MeshStandardMaterial({ map: parkTex, roughness: 0.9, ...dbl }), 3, 0.03).geometry.attributes.uv.array.forEach((v, i, arr) => { arr[i] = i % 2 ? v / 5.5 : v / 2.75; });
@@ -341,7 +341,8 @@ export function buildCampus(world, scene, opts, progress = () => {}) {
       while (acc < L) {
         const t = acc / L, nx = -(z2 - z1) / L, nz = (x2 - x1) / L, side = lamps.length % 2 ? 1 : -1;
         const x = x1 + (x2 - x1) * t + nx * off * side, z = z1 + (z2 - z1) * t + nz * off * side;
-        if (insideBuilding(x, z) < 0) lamps.push([x, z]);
+        // never on a walkway, road or plaza: only on the grass or verge beside it
+        if (insideBuilding(x, z) < 0 && roadGrid.clearance(x, z, 2) > 0.6 && !A.plaza.some(f => pointInRing(x, z, f)) && !lamps.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 8)) lamps.push([x, z]);
         acc += every;
       }
       acc -= L;

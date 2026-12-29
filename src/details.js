@@ -134,9 +134,11 @@ export function buildDetails(world, campus, scene, opts) {
   const lights = [];
   const junctions = [...deg.values()].filter(e => e.n >= 3).filter((e, i, all) => !all.slice(0, i).some(o => Math.hypot(o.x - e.x, o.z - e.z) < 25));
   for (const e of junctions) for (const a of [0.785, 3.927]) {
-    const off = e.w / 2 + 1.6;
-    const x = e.x + Math.cos(a) * off, z = e.z + Math.sin(a) * off;
-    if (campus.insideBuilding(x, z) < 0) lights.push([x, z, -a + Math.PI / 2]);
+    // stand on the corner verge: step back from the road until clear of every road and sidewalk
+    for (const extra of [1.6, 3, 4.5, 6, 8]) {
+      const off = e.w / 2 + extra, x = e.x + Math.cos(a) * off, z = e.z + Math.sin(a) * off;
+      if (campus.insideBuilding(x, z) < 0 && campus.roads.clearance(x, z, 2) > 0.4) { lights.push([x, z, -a + Math.PI / 2]); break; }
+    }
   }
   const poleGeo = merge([
     part(cyl(0.09, 0.11, 5.6, 8), '#3a3d40', 0, 2.8, 0), part(cyl(0.06, 0.06, 4.2, 6), '#3a3d40', 0, 5.4, 2.0, Math.PI / 2, 0, 0),
@@ -157,7 +159,7 @@ export function buildDetails(world, campus, scene, opts) {
     else if (k === 'bicycle_repair_station') repair.push([x, z, 0]);
   }
   // add a drinking fountain beside the door of each large campus building
-  for (const d of doors) if (fountains.length < 60) fountains.push([d.x + 1.5, d.z + 1.5, 0]);
+  for (const d of doors) { const fx = d.x + 1.5, fz = d.z + 1.5; if (fountains.length < 60 && campus.roads.clearance(fx, fz, 2) > 0.5 && campus.insideBuilding(fx, fz) < 0) fountains.push([fx, fz, 0]); }
   const rackParts = [];
   for (let i = -2; i <= 2; i++) rackParts.push(part(new THREE.TorusGeometry(0.38, 0.03, 6, 16, Math.PI), '#9aa0a6', i * 0.75, 0.05, 0, 0, Math.PI / 2, 0));
   inst(merge(rackParts), racks, vc);

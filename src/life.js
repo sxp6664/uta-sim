@@ -110,7 +110,7 @@ export function buildLife(world, campus, scene, opts) {
       while (acc < L) {
         const side = R() < 0.5 ? 1 : -1, nx = -dz / L * side, nz = dx / L * side, off = r.w / 2 + 0.75;
         const x = x1 + dx * acc / L + nx * off, z = z1 + dz * acc / L + nz * off;
-        if (campus.insideBuilding(x, z) < 0 && campus.walls.clearance(x, z, 2) > 1.2 && campus.roads.clearance(x, z, 1) > 0.3) benches.push([x, z, Math.atan2(-nx, -nz)]);
+        if (campus.insideBuilding(x, z) < 0 && campus.walls.clearance(x, z, 2) > 1.2 && campus.roads.clearance(x, z, 2) > 0.5) benches.push([x, z, Math.atan2(-nx, -nz)]);
         acc += 38 + R() * 30;
       }
       acc -= L;
