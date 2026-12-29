@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UTA Simulator: walk the UT Arlington campus in 3D</title>
+<meta name="description" content="A free, unofficial 3D game of The University of Texas at Arlington campus: find your classes, ride a bike, cart or horse, fly a drone. Built from OpenStreetMap data.">
+<meta name="theme-color" content="#10161d">
+<style>
+  :root { --orange: #f58025; --blue: #0064b1; --ink: #f4f1ea; --dim: rgba(244,241,234,0.7); --panel: rgba(14,19,26,0.95); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10161d; color: var(--ink); font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  body.big { font-size: 118%; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+  button { font-family: inherit; }
+  kbd { display: inline-block; border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; padding: 1px 6px; font-size: 12px; font-family: inherit; margin-right: 2px; }
+  .chip { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: var(--ink); border-radius: 6px; padding: 7px 11px; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-block; }
+  .chip.on { border-color: var(--orange); background: rgba(245,128,37,0.18); }
+  .kicker { color: var(--orange); letter-spacing: 0.2em; font-size: 12px; font-weight: 700; }
+  .x { position: absolute; right: 12px; top: 8px; background: none; border: 0; color: var(--dim); font-size: 24px; cursor: pointer; }
+  .g, .t { border: 0; border-radius: 6px; padding: 7px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .g { background: var(--orange); color: #1a1005; } .t { background: rgba(255,255,255,0.12); color: var(--ink); }
+  .g:disabled { opacity: 0.4; } .wide { width: 100%; padding: 10px; font-size: 14px; margin-top: 6px; }
+  .link { background: none; border: 0; color: var(--orange); text-decoration: underline; cursor: pointer; padding: 6px 0; }
+
+  /* title */
+  #title { position: fixed; inset: 0; display: flex; z-index: 20; background: linear-gradient(90deg, rgba(10,14,20,0.94) 0%, rgba(10,14,20,0.8) 36%, rgba(10,14,20,0.12) 70%, rgba(10,14,20,0) 100%); }
+  #panel { width: min(540px, 100%); padding: 36px 48px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+  h1 { margin: 0; font-size: 54px; font-weight: 400; line-height: 1.02; }
+  .sub { margin: 0; font-style: italic; color: var(--dim); font-size: 18px; }
+  #sq { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); color: var(--ink); font-size: 15px; outline: none; }
+  #scats { display: flex; flex-wrap: wrap; gap: 6px; }
+  #slist { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .srow { text-align: left; background: rgba(255,255,255,0.04); border: 1px solid transparent; color: var(--ink); border-radius: 7px; padding: 7px 10px; cursor: pointer; }
+  .srow b { display: block; font-size: 14px; font-weight: 600; } .srow span { font-size: 12px; color: var(--dim); }
+  .srow.on { border-color: var(--orange); background: rgba(245,128,37,0.14); }
+  #starting { font-size: 13px; color: var(--dim); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #go { width: 220px; padding: 15px; background: var(--orange); color: #1a1005; border: 0; border-radius: 4px; font-weight: 800; letter-spacing: 0.3em; font-size: 15px; cursor: pointer; }
+  #go:disabled { opacity: 0.5; cursor: wait; }
+  .tbtn { padding: 14px 14px; background: transparent; color: var(--ink); border: 1px solid rgba(255,255,255,0.35); border-radius: 4px; font-weight: 700; font-size: 13px; cursor: pointer; }
+  #status { font-size: 13px; color: var(--orange); letter-spacing: 0.12em; text-transform: uppercase; min-height: 18px; }
+  #quip { font-style: italic; color: var(--dim); min-height: 20px; }
+  .foot { margin-top: auto; font-size: 12px; color: rgba(244,241,234,0.55); line-height: 1.6; } .foot a { color: rgba(244,241,234,0.8); }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+  body.playing #hud { display: block; }
+  #where { position: absolute; left: 16px; top: 14px; background: rgba(12,16,22,0.62); border-radius: 8px; padding: 10px 14px; backdrop-filter: blur(6px); max-width: 52vw; pointer-events: auto; }
+  #where .k { font-size: 11px; letter-spacing: 0.18em; color: var(--orange); font-weight: 700; }
+  #where .n { font-size: 20px; margin-top: 2px; }
+  #findBtn { margin-top: 8px; background: var(--orange); color: #1a1005; border: 0; border-radius: 6px; padding: 7px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+  #next { display: none; margin-top: 8px; background: rgba(0,100,177,0.85); border-radius: 8px; padding: 8px 10px; pointer-events: auto; position: absolute; left: 16px; top: 128px; max-width: 340px; }
+  #next.on { display: block; } #next .k { font-size: 10px; letter-spacing: 0.16em; font-weight: 700; opacity: 0.8; } #next b { display: block; font-size: 15px; } #next div { font-size: 12px; }
+  #next button { margin-top: 6px; }
+  #clock { position: absolute; right: 222px; top: 18px; background: rgba(12,16,22,0.62); padding: 6px 10px; border-radius: 6px; font-size: 14px; font-weight: 600; }
+  #hint { position: absolute; left: 16px; bottom: 70px; font-size: 12px; background: rgba(12,16,22,0.55); padding: 7px 10px; border-radius: 6px; max-width: 70vw; }
+  #mini { position: absolute; right: 16px; top: 14px; width: 190px; height: 190px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.75); box-shadow: 0 4px 18px rgba(0,0,0,0.35); background: #2c3a24; }
+  #labels { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+  #where, #next, #clock, #mini, #nav, #chal, #toast, #prompt, #gauge, #hint, #modes { z-index: 1; }
+  #labels div { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 13px; font-weight: 600; color: #ffd2ad; text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.6); padding: 2px 6px; }
+  body.contrast #labels div { background: #000; color: #fff; text-shadow: none; border-radius: 4px; opacity: 1 !important; }
+  #toast { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); background: rgba(12,16,22,0.75); padding: 8px 16px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity 0.4s; white-space: nowrap; }
+  #prompt { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); background: rgba(245,128,37,0.92); color: #1a1005; font-weight: 700; padding: 8px 14px; border-radius: 6px; font-size: 14px; display: none; }
+  #prompt.on { display: block; }
+  #nav { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: none; align-items: center; gap: 12px; background: rgba(12,16,22,0.72); backdrop-filter: blur(6px); padding: 8px 14px 8px 10px; border-radius: 10px; pointer-events: auto; }
+  #nav.on { display: flex; }
+  #navArrow { width: 38px; height: 38px; border-radius: 50%; background: var(--orange); display: grid; place-items: center; transition: transform 0.15s linear; }
+  #navArrow svg { width: 22px; height: 22px; } #navTo { font-size: 15px; font-weight: 700; } #navInfo { font-size: 13px; color: var(--dim); }
+  #navX { background: none; border: 0; color: var(--dim); font-size: 20px; cursor: pointer; padding: 0 4px; }
+  #chal { position: absolute; left: 50%; top: 116px; transform: translateX(-50%); display: none; background: rgba(0,100,177,0.88); padding: 6px 14px; border-radius: 6px; font-weight: 700; font-size: 14px; }
+  #chal.on { display: block; }
+  #modes { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: auto; background: rgba(12,16,22,0.55); padding: 6px; border-radius: 10px; }
+  #modes button { background: transparent; border: 1px solid transparent; color: var(--ink); border-radius: 7px; padding: 6px 9px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  #modes button.on { background: rgba(245,128,37,0.22); border-color: var(--orange); }
+  #gauge { position: absolute; right: 18px; bottom: 80px; width: 92px; background: rgba(12,16,22,0.7); border-radius: 8px; padding: 10px; display: none; text-align: center; font-size: 12px; }
+  #gauge.on { display: block; } #gaugeTrack { height: 120px; width: 14px; margin: 6px auto; background: rgba(255,255,255,0.12); border-radius: 7px; position: relative; overflow: hidden; }
+  #gaugeBar { position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(0deg, #2f8cff, #f58025); height: 0; }
+  #gaugeAlt { font-size: 16px; font-weight: 700; }
+  body.photo #hud > *:not(#labels), body.photo #labels { display: none !important; }
+
+  /* side panels */
+  .side { position: fixed; left: 16px; top: 16px; bottom: 16px; width: min(400px, calc(100vw - 32px)); z-index: 16; background: var(--panel); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 16px; display: none; flex-direction: column; gap: 10px; overflow-y: auto; }
+  .side.open { display: flex; } .side h3 { margin: 0; font-size: 18px; }
+  #q, .tt-in { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); color: var(--ink); font-size: 14px; outline: none; }
+  #q:focus, .tt-in:focus, #sq:focus { border-color: var(--orange); }
+  #cats { display: flex; flex-wrap: wrap; gap: 6px; } #cats .chip { padding: 5px 10px; }
+  #results, .tt-list { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 60px; }
+  .res { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.04); }
+  .res .nm { flex: 1; min-width: 0; } .res .nm b { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .res .nm span { font-size: 12px; color: var(--dim); }
+  .arr { display: inline-block; width: 22px; text-align: center; color: var(--orange); font-weight: 800; font-size: 16px; }
+  .empty { color: var(--dim); font-size: 13px; }
+  .tt-banner { background: linear-gradient(135deg, #0b3d6e, #0064b1); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .tt-banner .k { font-size: 10px; letter-spacing: 0.16em; font-weight: 700; opacity: 0.8; } .tt-banner b { display: block; font-size: 16px; margin: 2px 0; }
+  .tt-form { display: flex; flex-direction: column; gap: 7px; } .tt-msg { color: var(--orange); font-size: 13px; min-height: 16px; } .tt-note { font-size: 12px; color: var(--dim); margin: 0; }
+  .cr-label { font-size: 13px; color: var(--dim); }
+  .cr-tog { display: flex; flex-wrap: wrap; gap: 6px; }
+  #info { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 17; width: min(380px, 92vw); background: var(--panel); border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; padding: 20px; display: none; flex-direction: column; gap: 8px; }
+  #info.open { display: flex; } #info h3 { margin: 0; font-size: 26px; font-weight: 400; } #info p { margin: 0; color: var(--dim); font-size: 14px; } #info button { margin-top: 4px; }
+
+  /* full-screen overlays */
+  .full { position: fixed; inset: 0; z-index: 22; background: rgba(8,10,14,0.92); display: none; }
+  .full.open { display: flex; }
+  #pause { flex-direction: column; justify-content: center; padding: 0 8vw; background: linear-gradient(90deg, rgba(8,10,14,0.95), rgba(8,10,14,0.6)); }
+  #pause h2 { font-size: 52px; font-weight: 400; margin: 0 0 18px; }
+  #pmenu { display: flex; flex-direction: column; width: min(360px, 90vw); }
+  .prow { display: flex; justify-content: space-between; align-items: center; background: none; border: 0; border-top: 1px solid rgba(255,255,255,0.12); color: var(--ink); padding: 11px 2px; font-size: 16px; cursor: pointer; text-decoration: none; }
+  .prow:hover { color: var(--orange); }
+  #creator, #settings { flex-direction: column; background: #10161d; }
+  .cr-head, .st-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .cr-head h2, .st-head h2 { margin: 0; font-size: 34px; font-weight: 400; }
+  .cr-back { background: var(--orange); color: #1a1005; border: 0; border-radius: 6px; padding: 9px 18px; font-weight: 800; cursor: pointer; }
+  .cr-body { flex: 1; display: flex; min-height: 0; }
+  .cr-prev { flex: 1; display: flex; flex-direction: column; align-items: stretch; background: #1a222c; min-width: 0; }
+  .cr-spin { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 10px; color: var(--dim); font-size: 13px; }
+  .cr-spin button { width: 34px; height: 34px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.3); background: none; color: var(--ink); font-size: 18px; cursor: pointer; }
+  .cr-opts { width: min(460px, 55vw); padding: 18px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .cr-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,0.12); padding: 0 20px; }
+  .cr-tabs button { background: none; border: 0; color: var(--dim); padding: 10px 10px; font-size: 14px; cursor: pointer; border-bottom: 2px solid transparent; }
+  .cr-tabs button.on { color: var(--orange); border-bottom-color: var(--orange); }
+  .cr-opts .cr-tabs { padding: 0; }
+  .cr-panel { display: flex; flex-direction: column; gap: 14px; }
+  .cr-row { display: flex; flex-direction: column; gap: 7px; }
+  .cr-sw { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sw { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); cursor: pointer; color: var(--ink); background: rgba(255,255,255,0.06); }
+  .sw.on { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(245,128,37,0.4); } .sw.none { font-size: 16px; }
+  .st-panel { flex: 1; overflow-y: auto; padding: 16px 28px 40px; display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+  .st-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; } .st-row label { min-width: 230px; font-size: 14px; }
+  .st-row input[type=range] { width: 220px; accent-color: var(--orange); } .st-val { color: var(--dim); font-size: 13px; min-width: 56px; }
+  .st-binds { display: flex; flex-direction: column; gap: 6px; } .st-sub { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  .st-bind { display: flex; justify-content: space-between; align-items: center; max-width: 460px; font-size: 14px; }
+  .st-about { flex-direction: column; align-items: flex-start; color: var(--dim); font-size: 14px; } .st-about a { color: var(--orange); }
+  .st-reset { margin-top: 18px; align-self: flex-start; }
+  #howto, #done, #lost { align-items: center; justify-content: center; background: rgba(8,10,14,0.6); }
+  .card { background: #121922; border: 1px solid rgba(255,255,255,0.15); border-radius: 14px; padding: 26px 32px; max-width: 520px; text-align: center; }
+  .card h2 { margin: 6px 0 10px; font-size: 32px; font-weight: 400; } .card p { color: var(--dim); }
+  .card .big { font-size: 46px; font-weight: 800; color: var(--orange); margin: 8px 0; }
+  .card button { margin: 14px 6px 0; padding: 10px 16px; border-radius: 6px; border: 0; font-weight: 700; cursor: pointer; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; text-align: left; font-size: 14px; margin: 12px 0; }
+  #map { position: fixed; inset: 0; z-index: 15; background: rgba(8,10,14,0.9); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; }
+  #map.open { display: flex; } #mapc { max-width: 94vw; max-height: 82vh; border-radius: 6px; cursor: crosshair; } #map .t2 { font-size: 14px; color: var(--dim); }
+
+  /* touch */
+  #joy, #tbtns { display: none; }
+  body.touch.playing #joy { display: block; position: fixed; left: 24px; bottom: 28px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.3); z-index: 12; touch-action: none; }
+  #knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.5); }
+  body.touch.playing #tbtns { display: grid; grid-template-columns: repeat(3, 60px); gap: 8px; position: fixed; right: 16px; bottom: 26px; z-index: 12; }
+  #tbtns button { width: 60px; height: 60px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); background: rgba(12,16,22,0.55); color: #fff; font-weight: 700; font-size: 11px; }
+  #tbtns button.on { background: rgba(245,128,37,0.7); }
+  body.touch #hint { display: none; }
+  body.touch .keyhint { display: none; }
+  body.touch:not(.drone) #bUp, body.touch:not(.drone) #bDown { visibility: hidden; }
+  body.touch #modes { bottom: auto; top: 210px; left: auto; right: 12px; transform: none; flex-direction: column; }
+  body.touch #modes kbd { display: none; }
+  @media (max-width: 760px) { #panel { padding: 22px 18px; } h1 { font-size: 38px; } #mini { width: 120px; height: 120px; } #clock { right: 16px; top: 142px; font-size: 13px; } #where { max-width: calc(100vw - 160px); padding: 8px 10px; } #where .n { font-size: 16px; } #toast { top: auto; bottom: 230px; white-space: normal; max-width: 86vw; text-align: center; } #next { top: auto; bottom: 330px; left: 12px; max-width: 60vw; } #nav { top: 112px; bottom: auto; left: 12px; transform: none; max-width: calc(100vw - 168px); padding: 6px 8px; gap: 8px; } #navTo { font-size: 13px; } #navInfo { font-size: 12px; } #chal { top: 188px; } #title { background: rgba(10,14,20,0.84); } .cr-body { flex-direction: column; } .cr-opts { width: 100%; } .cr-prev { min-height: 300px; } }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="title">
+  <div id="panel">
+    <div class="kicker">THE UNIVERSITY OF TEXAS AT ARLINGTON</div>
+    <h1 class="serif">UTA Simulator</h1>
+    <p class="sub serif">Find your classes before day one.</p>
+    <input id="sq" placeholder="Where do you start? e.g. ERB, Nedderman, Starbucks" autocomplete="off">
+    <div id="scats"></div>
+    <div id="slist"></div>
+    <div id="starting"></div>
+    <div class="row"><button id="go" disabled>WALK</button><button class="tbtn" id="charBtn">Your character</button><button class="tbtn" id="setBtn">Settings</button></div>
+    <div id="status">Loading the campus map…</div>
+    <div id="quip" class="serif"></div>
+    <div class="foot">
+      Unofficial fan project, not endorsed by UTA. Built by <a href="https://github.com/sxp6664" target="_blank" rel="noopener">Shrey Patel</a>.<br>
+      Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Building heights and colours are estimates.
+    </div>
+  </div>
+</div>
+
+<div id="hud">
+  <div id="where"><div class="k" id="wk">ON CAMPUS</div><div class="n" id="wn">UTA</div><button id="findBtn">Find a place<span class="keyhint"> (F)</span></button></div>
+  <div id="next"><div class="k">NEXT CLASS</div><b id="nextTitle"></b><div id="nextInfo"></div><button class="g" id="nextGo">Guide me</button></div>
+  <div id="clock">10:00 AM ☀</div>
+  <canvas id="mini" width="380" height="380"></canvas>
+  <div id="labels"></div>
+  <div id="nav"><div id="navArrow"><svg viewBox="0 0 24 24"><path d="M12 2 L20 20 L12 15 L4 20 Z" fill="#1a1005"/></svg></div><div><div id="navTo">To</div><div id="navInfo"></div></div><button id="navX" title="Stop guiding">×</button></div>
+  <div id="chal"></div>
+  <div id="toast"></div>
+  <div id="prompt"></div>
+  <div id="gauge"><div>ALTITUDE</div><div id="gaugeTrack"><div id="gaugeBar"></div></div><div id="gaugeAlt">0 m</div><div id="gaugeSpd">0 km/h</div></div>
+  <div id="hint"></div>
+  <div id="modes"></div>
+</div>
+
+<div id="find" class="side"><button class="x" id="findX">×</button><h3>Find a place</h3>
+  <input id="q" placeholder="Search, e.g. ERB, library, coffee" autocomplete="off">
+  <div id="cats"></div><div id="results"></div></div>
+<div id="classes" class="side"></div>
+<div id="acts" class="side"></div>
+<div id="info"></div>
+<div id="map"><canvas id="mapc"></canvas><div class="t2">Click anywhere to go there · <kbd>M</kbd> or <kbd>Esc</kbd> to close</div></div>
+
+<div id="pause" class="full"><h2 class="serif">Paused</h2><div id="pmenu"></div></div>
+<div id="creator" class="full"></div>
+<div id="settings" class="full"></div>
+<div id="howto" class="full"><div class="card"><div class="kicker">HOW TO PLAY</div><h2 class="serif">Welcome to UTA</h2>
+  <div class="keys">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Walk (hold <kbd>Shift</kbd> to run). Drag the mouse to look.</span>
+    <span><kbd>1</kbd>–<kbd>6</kbd></span><span>Walk, bike, e-scooter, golf cart, horse or drone</span>
+    <span><kbd>F</kbd></span><span>Find any building and get a walking route</span>
+    <span><kbd>K</kbd></span><span>My classes: add your timetable and see your next class</span>
+    <span><kbd>J</kbd></span><span>Activities: First-day challenge, Mav Run, errands</span>
+    <span><kbd>E</kbd></span><span>Interact: sit on benches, drink water, grab a bike, read building signs</span>
+    <span><kbd>C</kbd> <kbd>T</kbd> <kbd>M</kbd></span><span>Change camera · time of day · map</span>
+    <span><kbd>Esc</kbd></span><span>Menu, settings and "Get unstuck"</span>
+  </div>
+  <button id="howtoGo" class="g">Start exploring</button></div></div>
+<div id="done" class="full"><div class="card"><div class="kicker" id="doneTitle">FINISHED</div><h2 class="serif">You made it!</h2><div class="big" id="doneTime">0:00</div><div id="doneBest" style="color:var(--dim)"></div><button id="again" class="g">Keep exploring</button><button id="roam" class="t">More activities</button></div></div>
+<div id="lost" class="full"><div class="card"><div class="kicker">GRAPHICS STOPPED</div><h2 class="serif">Your browser reset the 3D view</h2><p>This usually means the graphics card ran out of memory. Low graphics uses much less.</p><button id="lostLow" class="g">Reload with Low graphics</button><button id="lostRetry" class="t">Try again</button></div></div>
+
+<div id="joy"><div id="knob"></div></div>
+<div id="tbtns"><button id="bUse">USE</button><button id="bUp">UP</button><button id="bFind">FIND</button><button id="bRun">RUN</button><button id="bDown">DOWN</button><button id="bMap">MAP</button><button id="bMenu" style="grid-column: 3">MENU</button></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
