@@ -58,6 +58,12 @@
   #hint { position: absolute; left: 16px; bottom: 70px; font-size: 12px; background: rgba(12,16,22,0.55); padding: 7px 10px; border-radius: 6px; max-width: 70vw; }
   #mini { position: absolute; right: 16px; top: 14px; width: 190px; height: 190px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.75); box-shadow: 0 4px 18px rgba(0,0,0,0.35); background: #2c3a24; }
   #labels { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+  #locBtn { margin: 8px 0 0 6px; background: rgba(255,255,255,0.14); color: #fff; border: 0; border-radius: 6px; padding: 7px 10px; font-weight: 700; font-size: 13px; cursor: pointer; }
+  #live { position: absolute; left: 50%; bottom: 132px; transform: translateX(-50%); display: none; align-items: center; gap: 10px; background: rgba(26,115,232,0.9); color: #fff; padding: 6px 8px 6px 12px; border-radius: 20px; font-size: 13px; font-weight: 600; pointer-events: auto; z-index: 1; }
+  #live.on { display: flex; } #live button { border: 0; border-radius: 14px; padding: 4px 10px; font-size: 12px; font-weight: 700; cursor: pointer; background: rgba(255,255,255,0.22); color: #fff; } #liveGo { background: #fff !important; color: #1a73e8 !important; }
+  #live .dot { width: 10px; height: 10px; border-radius: 50%; background: #8fd3ff; animation: livepulse 1.6s infinite; }
+  @keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(143,211,255,0.8); } 70% { box-shadow: 0 0 0 10px rgba(143,211,255,0); } 100% { box-shadow: 0 0 0 0 rgba(143,211,255,0); } }
+  .card p.small { font-size: 12px; margin-top: 16px; }
   #where, #next, #clock, #mini, #nav, #chal, #toast, #prompt, #gauge, #hint, #modes { z-index: 1; }
   #labels div { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 13px; font-weight: 600; color: #ffd2ad; text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.6); padding: 2px 6px; }
   body.contrast #labels div { background: #000; color: #fff; text-shadow: none; border-radius: 4px; opacity: 1 !important; }
@@ -132,7 +138,7 @@
   .st-bind { display: flex; justify-content: space-between; align-items: center; max-width: 460px; font-size: 14px; }
   .st-about { flex-direction: column; align-items: flex-start; color: var(--dim); font-size: 14px; } .st-about a { color: var(--orange); }
   .st-reset { margin-top: 18px; align-self: flex-start; }
-  #howto, #done, #lost { align-items: center; justify-content: center; background: rgba(8,10,14,0.6); }
+  #howto, #done, #lost, #locDlg { align-items: center; justify-content: center; background: rgba(8,10,14,0.6); }
   .card { background: #121922; border: 1px solid rgba(255,255,255,0.15); border-radius: 14px; padding: 26px 32px; max-width: 520px; text-align: center; }
   .card h2 { margin: 6px 0 10px; font-size: 32px; font-weight: 400; } .card p { color: var(--dim); }
   .card .big { font-size: 46px; font-weight: 800; color: var(--orange); margin: 8px 0; }
@@ -153,7 +159,7 @@
   body.touch:not(.drone) #bUp, body.touch:not(.drone) #bDown { visibility: hidden; }
   body.touch #modes { bottom: auto; top: 210px; left: auto; right: 12px; transform: none; flex-direction: column; }
   body.touch #modes kbd { display: none; }
-  @media (max-width: 760px) { #panel { padding: 22px 18px; } h1 { font-size: 38px; } #mini { width: 120px; height: 120px; } #clock { right: 16px; top: 142px; font-size: 13px; } #where { max-width: calc(100vw - 160px); padding: 8px 10px; } #where .n { font-size: 16px; } #toast { top: auto; bottom: 230px; white-space: normal; max-width: 86vw; text-align: center; } #next { top: auto; bottom: 330px; left: 12px; max-width: 60vw; } #nav { top: 112px; bottom: auto; left: 12px; transform: none; max-width: calc(100vw - 168px); padding: 6px 8px; gap: 8px; } #navTo { font-size: 13px; } #navInfo { font-size: 12px; } #chal { top: 188px; } #title { background: rgba(10,14,20,0.84); } .cr-body { flex-direction: column; } .cr-opts { width: 100%; } .cr-prev { min-height: 300px; } }
+  @media (max-width: 760px) { #panel { padding: 22px 18px; } h1 { font-size: 38px; } #mini { width: 120px; height: 120px; } #clock { right: 16px; top: 142px; font-size: 13px; } #where { max-width: calc(100vw - 160px); padding: 8px 10px; } #where .n { font-size: 16px; } #toast { top: auto; bottom: 230px; white-space: normal; max-width: 86vw; text-align: center; } #next { top: auto; bottom: 330px; left: 12px; max-width: 60vw; } #nav { top: 112px; bottom: auto; left: 12px; transform: none; max-width: calc(100vw - 168px); padding: 6px 8px; gap: 8px; } #navTo { font-size: 13px; } #navInfo { font-size: 12px; } #chal { top: 188px; } #live { top: 160px; bottom: auto; left: 12px; transform: none; } #locBtn { margin-left: 4px; padding: 7px 8px; } #title { background: rgba(10,14,20,0.84); } .cr-body { flex-direction: column; } .cr-opts { width: 100%; } .cr-prev { min-height: 300px; } }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
@@ -180,13 +186,14 @@
 </div>
 
 <div id="hud">
-  <div id="where"><div class="k" id="wk">ON CAMPUS</div><div class="n" id="wn">UTA</div><button id="findBtn">Find a place<span class="keyhint"> (F)</span></button></div>
+  <div id="where"><div class="k" id="wk">ON CAMPUS</div><div class="n" id="wn">UTA</div><button id="findBtn">Find a place<span class="keyhint"> (F)</span></button><button id="locBtn" title="Use your real location (stays on your device)">📍 My location</button></div>
   <div id="next"><div class="k">NEXT CLASS</div><b id="nextTitle"></b><div id="nextInfo"></div><button class="g" id="nextGo">Guide me</button></div>
   <div id="clock">10:00 AM ☀</div>
   <canvas id="mini" width="380" height="380"></canvas>
   <div id="labels"></div>
   <div id="nav"><div id="navArrow"><svg viewBox="0 0 24 24"><path d="M12 2 L20 20 L12 15 L4 20 Z" fill="#1a1005"/></svg></div><div><div id="navTo">To</div><div id="navInfo"></div></div><button id="navX" title="Stop guiding">×</button></div>
   <div id="chal"></div>
+  <div id="live"><span class="dot"></span><span id="liveTxt">Live location</span><button id="liveGo">Follow me</button><button id="liveX">Stop</button></div>
   <div id="toast"></div>
   <div id="prompt"></div>
   <div id="gauge"><div>ALTITUDE</div><div id="gaugeTrack"><div id="gaugeBar"></div></div><div id="gaugeAlt">0 m</div><div id="gaugeSpd">0 km/h</div></div>
@@ -218,10 +225,11 @@
   </div>
   <button id="howtoGo" class="g">Start exploring</button></div></div>
 <div id="done" class="full"><div class="card"><div class="kicker" id="doneTitle">FINISHED</div><h2 class="serif">You made it!</h2><div class="big" id="doneTime">0:00</div><div id="doneBest" style="color:var(--dim)"></div><button id="again" class="g">Keep exploring</button><button id="roam" class="t">More activities</button></div></div>
+<div id="locDlg" class="full"><div class="card"><div class="kicker">MY LOCATION</div><h2 class="serif" id="locH">Location</h2><p id="locP"></p><button id="locMap" class="g">Set my spot on the map</button><button id="locSim" class="t">Simulate a walk</button><button id="locClose" class="t">Close</button><p class="small">Your location stays on your device. It is never sent or saved.</p></div></div>
 <div id="lost" class="full"><div class="card"><div class="kicker">GRAPHICS STOPPED</div><h2 class="serif">Your browser reset the 3D view</h2><p>This usually means the graphics card ran out of memory. Low graphics uses much less.</p><button id="lostLow" class="g">Reload with Low graphics</button><button id="lostRetry" class="t">Try again</button></div></div>
 
 <div id="joy"><div id="knob"></div></div>
-<div id="tbtns"><button id="bUse">USE</button><button id="bUp">UP</button><button id="bFind">FIND</button><button id="bRun">RUN</button><button id="bDown">DOWN</button><button id="bMap">MAP</button><button id="bMenu" style="grid-column: 3">MENU</button></div>
+<div id="tbtns"><button id="bUse">USE</button><button id="bUp">UP</button><button id="bFind">FIND</button><button id="bRun">RUN</button><button id="bDown">DOWN</button><button id="bMap">MAP</button><button id="bLoc">ME</button><button id="bMenu" style="grid-column: 3">MENU</button></div>
 
 <script type="module" src="./src/main.js"></script>
 </body>

@@ -2,7 +2,7 @@
 // outside buildings or sitting on benches and lawns, and walkers who keep appearing around you.
 import * as THREE from 'three';
 import { pointInRing } from './grid.js';
-import { makePerson } from './people.js';
+import { makePerson, torsoGeo, capDomeGeo, SKINS } from './people.js';
 import { part, merge, box, cyl, sph } from './merge.js';
 
 let seed = 77;
@@ -32,24 +32,60 @@ function benchGeometry() {
     part(box(0.06, 0.46, 0.5), iron, -0.75, 0.23, 0), part(box(0.06, 0.46, 0.5), iron, 0.75, 0.23, 0),
   ]);
 }
-function figureGeometry(sitting, shirt) {
-  const skin = pick(['#8d5a3b', '#a06a45', '#c48d63', '#6e4229', '#e0b48f']), pants = pick(['#2c3953', '#3b3b3b', '#4a4036', '#1f2a40']), hair = '#1c1410';
+// A still figure, merged into one mesh so hundreds of them cost one draw call per variant.
+// Same proportions as the animated people: shaped torso, neck, head with hair, ears, arms with
+// hands, trousers or shorts, sneakers; optional cap, backpack, phone or laptop.
+function figureGeometry(sitting, shirt, v) {
+  const skin = pick(SKINS), pants = pick(['#2c3953', '#3b3b3b', '#4a4036', '#1f2a40', '#5d6f8c', '#c8b89a']), hair = pick(['#1c1410', '#2e1f17', '#120d0b', '#4a3020']);
+  const shoe = pick(['#f1f0ec', '#2a2522', '#f1f0ec', '#3c4a63']), sole = '#efeee9';
   const p = [];
-  const hy = sitting ? 0.46 : 0.9;
-  p.push(part(box(0.34, 0.5, 0.2), shirt, 0, hy + 0.28, 0));                     // torso
-  p.push(part(sph(0.115, 10, 8), skin, 0, hy + 0.67, 0));                        // head
-  p.push(part(sph(0.12, 10, 8), hair, 0, hy + 0.71, -0.02, 0, 0, 0, 1, 0.8, 1)); // hair
+  const hy = sitting ? 0.46 : 0.9;                                   // hip height
+  p.push(part(torsoGeo, shirt, 0, hy + 0.05, 0, 0, 0, 0, 1.08, 1.0, 0.66));
+  p.push(part(cyl(0.05, 0.055, 0.1, 8), skin, 0, hy + 0.56, 0));
+  p.push(part(sph(0.11, 12, 9), skin, 0, hy + 0.7, 0.01, 0, 0, 0, 0.95, 1.12, 1));
+  p.push(part(sph(0.115, 12, 9), hair, 0, hy + 0.74, -0.005, 0, 0, 0, 0.98, 0.9, 1.02));
+  for (const s of [-1, 1]) p.push(part(sph(0.02, 6, 5), skin, 0.1 * s, hy + 0.7, 0.01, 0, 0, 0, 0.9, 1.5, 1));
+  if (v.cap) {
+    p.push(part(capDomeGeo, v.cap, 0, hy + 0.735, 0, 0, 0, 0, 0.118, 0.1, 0.124));
+    p.push(part(box(0.15, 0.012, 0.1), v.cap, 0, hy + 0.737, v.capBack ? -0.14 : 0.14));
+  }
+  if (v.pack) {
+    p.push(part(box(0.27, 0.36, 0.13), v.pack, 0, hy + 0.27, -0.17));
+    for (const s of [-1, 1]) p.push(part(box(0.035, 0.34, 0.02), '#1d1f22', 0.085 * s, hy + 0.3, 0.1));
+  }
   for (const s of [-1, 1]) {
-    p.push(part(cyl(0.05, 0.045, 0.5, 6), shirt, 0.21 * s, hy + 0.27, 0.02, sitting ? -0.4 : 0.05, 0, 0.12 * s));
-    if (sitting) {
-      p.push(part(cyl(0.07, 0.065, 0.42, 6), pants, 0.09 * s, hy + 0.02, 0.2, Math.PI / 2, 0, 0));
-      p.push(part(cyl(0.055, 0.05, 0.44, 6), pants, 0.09 * s, hy - 0.21, 0.4));
+    // arms: upper arm, forearm, hand
+    const phoneArm = v.phone && s < 0 && !sitting;
+    const ux = 0.205 * s, uy = hy + 0.43;
+    p.push(part(cyl(0.05, 0.045, 0.3, 8), v.sleeves ? shirt : skin, ux, uy - 0.14, 0, sitting ? -0.35 : 0.03, 0, 0.1 * s));
+    p.push(part(sph(0.058, 8, 6), shirt, ux, uy - 0.04, 0));
+    if (phoneArm) {
+      p.push(part(cyl(0.042, 0.038, 0.26, 8), v.sleeves ? shirt : skin, ux - 0.02 * s, uy - 0.3, 0.12, -1.35, 0, 0));
+      p.push(part(box(0.07, 0.012, 0.14), '#121417', ux - 0.04 * s, uy - 0.27, 0.27, 0.5, 0, 0));
+    } else if (sitting) {
+      p.push(part(cyl(0.042, 0.038, 0.26, 8), v.sleeves ? shirt : skin, ux - 0.02 * s, uy - 0.35, 0.17, -1.1, 0, 0));
+      p.push(part(sph(0.045, 6, 5), skin, ux - 0.04 * s, uy - 0.4, 0.3));
     } else {
-      p.push(part(cyl(0.07, 0.055, 0.88, 6), pants, 0.09 * s, 0.45, 0));
+      p.push(part(cyl(0.042, 0.038, 0.26, 8), v.sleeves ? shirt : skin, ux + 0.01 * s, uy - 0.42, 0.02, 0.06, 0, 0.06 * s));
+      p.push(part(sph(0.045, 6, 5), skin, ux + 0.015 * s, uy - 0.58, 0.03, 0, 0, 0, 0.9, 1.3, 0.8));
+    }
+    // legs
+    if (sitting) {
+      p.push(part(cyl(0.075, 0.062, 0.44, 8), pants, 0.09 * s, hy + 0.02, 0.2, Math.PI / 2, 0, 0));
+      p.push(part(cyl(0.058, 0.05, 0.42, 8), v.shorts ? skin : pants, 0.09 * s, hy - 0.2, 0.42));
+      p.push(part(box(0.1, 0.08, 0.24), shoe, 0.09 * s, hy - 0.42, 0.47)); p.push(part(box(0.1, 0.025, 0.25), sole, 0.09 * s, hy - 0.46, 0.47));
+    } else {
+      p.push(part(cyl(0.075, 0.06, 0.44, 8), pants, 0.09 * s, 0.67, 0));
+      p.push(part(cyl(0.058, 0.048, 0.4, 8), v.shorts ? skin : pants, 0.09 * s, 0.26, 0));
+      p.push(part(box(0.1, 0.08, 0.24), shoe, 0.09 * s, 0.06, 0.04)); p.push(part(box(0.1, 0.025, 0.25), sole, 0.09 * s, 0.015, 0.04));
     }
   }
+  p.push(part(cyl(0.14, 0.13, 0.14, 12), pants, 0, hy - 0.02, 0, 0, 0, 0, 1, 1, 0.75));
+  if (sitting && v.laptop) { p.push(part(box(0.32, 0.02, 0.22), '#b9bcc0', 0, hy + 0.08, 0.36)); p.push(part(box(0.32, 0.22, 0.015), '#2a2d31', 0, hy + 0.19, 0.25, -0.25, 0, 0)); }
   return merge(p);
 }
+const CAPS = ['#0064b1', '#f58025', '#1d1f22', '#f2efe6', '#0064b1', '#7a2e3a'];
+const PACKS = ['#23262b', '#7a2e3a', '#2f4a6a', '#5b5b5b', '#0064b1', '#3d5a40'];
 
 export function buildLife(world, campus, scene, opts) {
   const hi = opts.quality !== 'low';
@@ -154,10 +190,12 @@ export function buildLife(world, campus, scene, opts) {
   const figMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
   const figures = [];
   for (const [list, sit] of [[standing, false], [sitting, true]]) {
-    for (let c = 0; c < SHIRTS.length; c++) {
-      const mine = list.filter((_, i) => i % SHIRTS.length === c);
+    const NV = SHIRTS.length * 2;
+    for (let c = 0; c < NV; c++) {
+      const mine = list.filter((_, i) => i % NV === c);
       if (!mine.length) continue;
-      const mesh = new THREE.InstancedMesh(figureGeometry(sit, SHIRTS[c]), figMat, mine.length);
+      const v = { cap: R() < 0.3 ? pick(CAPS) : null, capBack: R() < 0.3, pack: R() < 0.55 ? pick(PACKS) : null, phone: R() < 0.35, sleeves: R() < 0.4, shorts: R() < 0.25, laptop: R() < 0.4 };
+      const mesh = new THREE.InstancedMesh(figureGeometry(sit, SHIRTS[c % SHIRTS.length], v), figMat, mine.length);
       mine.forEach(([x, z, yaw, dy], i) => place(mesh, i, x, dy || 0, z, yaw));
       mesh.castShadow = hi; mesh.computeBoundingSphere(); scene.add(mesh); figures.push(mesh);
     }
@@ -169,12 +207,14 @@ export function buildLife(world, campus, scene, opts) {
     const m = Math.floor(r.p.length / 4) * 2;
     return { p: r.p, L, len: L[L.length - 1], mx: r.p[m], mz: r.p[m + 1] };
   }).filter(l => l.len > 15);
-  const NW = 40, walkers = [];
+  const NW = 44, walkers = [];
   for (let i = 0; i < NW; i++) {
-    const p = makePerson({ shirt: SHIRTS[i % SHIRTS.length], shorts: ['#2c3953', '#3b3b3b', '#5a4a3a', '#1f2a40'][i % 4], trousers: i % 3 !== 0, long: i % 2 === 0, shoes: i % 2 ? '#e8e6e1' : '#2a2522', cap: i % 7 === 0 ? '#0064b1' : undefined });
-    if (i % 2 === 0) { const pack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.14), new THREE.MeshStandardMaterial({ color: pick(['#23262b', '#7a2e3a', '#2f4a6a', '#5b5b5b']), roughness: 0.85 })); pack.position.set(0, 0.26, -0.16); pack.castShadow = true; p.spine.add(pack); }
+    const hoodie = i % 5 === 2;
+    const p = makePerson({ shirt: SHIRTS[i % SHIRTS.length], shorts: ['#2c3953', '#3b3b3b', '#5a4a3a', '#1f2a40', '#5d6f8c'][i % 5], trousers: i % 4 !== 0, long: i % 2 === 0, style: ['short', 'curly', 'buzz', 'bun', 'long'][i % 5],
+      shoes: i % 2 ? '#f1f0ec' : '#2a2522', hoodie, longSleeve: hoodie, cap: i % 4 === 1 ? CAPS[i % CAPS.length] : undefined, capBack: i % 8 === 5, glasses: i % 6 === 4,
+      pack: i % 3 !== 2 ? PACKS[i % PACKS.length] : undefined, phone: i % 6 === 3, scale: 0.94 + R() * 0.12 });
     p.root.visible = false; scene.add(p.root);
-    walkers.push({ p, line: null, s: 0, dir: 1, v: 1.1 + R() * 0.5, side: (R() - 0.5) * 1.2, ph: R() * 6, pause: 0 });
+    walkers.push({ p, line: null, s: 0, dir: 1, v: 1.15 + R() * 0.4, side: (R() - 0.5) * 1.2, ph: R() * 6, pause: 0, phone: i % 6 === 3, buddy: i % 5 === 1 ? i - 1 : -1 });
   }
   let active = hi ? NW : 14, crowd = 1, quality = opts.quality;
   const tmp = {};
@@ -196,13 +236,16 @@ export function buildLife(world, campus, scene, opts) {
     for (let i = 0; i < walkers.length; i++) {
       const w = walkers[i];
       if (i >= active) { w.p.root.visible = false; continue; }
+      const bud = w.buddy >= 0 ? walkers[w.buddy] : null;
+      if (bud && bud.line && w.line !== bud.line) { w.line = bud.line; w.s = bud.s; w.dir = bud.dir; w.v = bud.v; w.side = THREE.MathUtils.clamp(bud.side + (bud.side > 0 ? -0.7 : 0.7), -1, 1); }
+      if (bud) { w.s = bud.s; w.dir = bud.dir; w.pause = bud.pause; }
       if (!w.line || Math.hypot(w.p.root.position.x - px, w.p.root.position.z - pz) > 230) {
         const l = nearLine(walks, px, pz, w.line ? 70 : 0, 190);
         if (!l) { w.p.root.visible = false; continue; }
         w.line = l; w.s = R() * l.len; w.dir = R() < 0.5 ? 1 : -1;
         at(l, w.s, tmp); w.p.root.position.set(tmp.x, 0, tmp.z);
       }
-      if (w.pause > 0) { w.pause -= dt; } else {
+      if (bud) { /* walks beside its buddy */ } else if (w.pause > 0) { w.pause -= dt; } else {
         w.s += w.dir * w.v * dt;
         if (w.s > w.line.len || w.s < 0) { w.dir *= -1; w.s = Math.max(0, Math.min(w.line.len, w.s)); if (R() < 0.3) w.pause = 1 + R() * 3; }
       }
@@ -211,8 +254,8 @@ export function buildLife(world, campus, scene, opts) {
       w.p.root.position.set(tmp.x - tmp.dz / L * w.side, 0, tmp.z + tmp.dx / L * w.side);
       w.p.root.rotation.y = Math.atan2(tmp.dx * w.dir, tmp.dz * w.dir);
       w.p.root.visible = true;
-      if (w.pause <= 0) w.ph += dt * (2.2 + w.v * 1.75);
-      w.p.pose({ phase: w.ph, blend: w.pause > 0 ? 0 : 0.28, time: t });
+      if (w.pause <= 0) w.ph += dt * w.v * 4.3;
+      w.p.pose({ phase: w.ph, blend: w.pause > 0 ? 0 : 0.28, time: t, phone: w.phone });
     }
     // traffic
     for (let i = 0; i < movers.length && trafficOn; i++) {

@@ -4,13 +4,9 @@
 import * as THREE from 'three';
 import { SegGrid, pointInRing } from './grid.js';
 import * as T from './textures.js';
+import { styleFor, KINDS } from './styles.js';
 
-const UNI_WALLS = ['#9e4b33', '#a8563b', '#8e4330', '#b0603f', '#9a5a3f', '#c2875c', '#c9a57c', '#a85a40', '#bfae96'];
-const MODERN_WALLS = ['#c9c4ba', '#b9b3a8', '#d8d2c6', '#a9563b', '#c5a17a'];
-const MODERN = /Research|College Park Center|SEIR|Smart Hospital|Business Building|Liv\+|Heights on Pecan|848 Mitchell|Center Point|Engineering Lab|Nanotech|Studio Arts|Student and Administration/;
 const HOUSE_WALLS = ['#e9dfcb', '#d4c3a6', '#bca88b', '#e3d9cf', '#a9917a', '#cfd3cf', '#b9c2c8', '#d9b99a'];
-const APT_WALLS = ['#dccbb0', '#c9ab86', '#e4d8c4', '#b98d6a', '#d0c7b8'];
-const OTHER_WALLS = ['#cfc6b8', '#b8b2a7', '#d9d2c4', '#a99f92', '#c2b29b'];
 const FLAT_ROOFS = ['#c9c6bf', '#b7b3ab', '#d6d3cc', '#a8a49c', '#8f8b85', '#bdb5a6'];
 const PITCHED = ['#5c5552', '#6b4f40', '#50555b', '#7b6b5d', '#4a4440'];
 const HOUSEY = new Set(['house', 'residential', 'detached', 'garage', 'shed', 'semidetached_house', 'bungalow']);
@@ -63,7 +59,8 @@ export function buildCampus(world, scene, opts, progress = () => {}) {
   const roadGrid = new SegGrid(24);         // roads and paths, to keep trees off them
   const bGrid = new Map();                  // building index lookup for "is this point inside a building"
   const BC = 32;
-  const facade = new Geo(), modern = new Geo(), house = new Geo(), roofs = new Geo(), shingles = new Geo(), trim = new Geo();
+  const house = new Geo(), roofs = new Geo(), shingles = new Geo(), trim = new Geo();
+  const geoBy = {}; for (const k of KINDS) geoBy[k] = new Geo();
 
   const addToBGrid = (bi, f) => {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -123,6 +120,29 @@ export function buildCampus(world, scene, opts, progress = () => {}) {
     geo.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], [0, 0], [1, 0], [1, 1], [0, 1], col);
   };
 
+  // Ring pushed outward by d metres (mitred corners, clamped), for roof overhangs and cornices.
+  const offsetRing = (f, d) => {
+    const n = f.length / 2, out = [];
+    const nrm = (i) => { const j = (i + 1) % n, dx = f[2 * j] - f[2 * i], dz = f[2 * j + 1] - f[2 * i + 1], L = Math.hypot(dx, dz) || 1; return [dz / L, -dx / L]; };
+    for (let i = 0; i < n; i++) {
+      const a = nrm((i - 1 + n) % n), b2 = nrm(i);
+      let mx = a[0] + b2[0], mz = a[1] + b2[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
+      const k = d / Math.max(0.45, mx * b2[0] + mz * b2[1]);
+      out.push(f[2 * i] + mx * k, f[2 * i + 1] + mz * k);
+    }
+    return out;
+  };
+  // A projecting slab: outer face, underside and top, in the trim material.
+  const slab = (f, y0, y1, d, col) => {
+    const o = offsetRing(f, d);
+    wallRing(trim, o, y0, y1, col, 3, 3, false, 0);
+    for (let i = 0; i < f.length; i += 2) {
+      const j = (i + 2) % f.length;
+      trim.quad([f[i], y0, f[i + 1]], [o[i], y0, o[i + 1]], [o[j], y0, o[j + 1]], [f[j], y0, f[j + 1]], [0, -1, 0], [0, 0], [0, 1], [1, 1], [1, 0], col);
+    }
+    flatRoof(trim, { p: o }, y1, col);
+  };
+
   for (let bi = 0; bi < B.length; bi++) {
     const b = B[bi], f = b.p, id = b.id % 2147483647;
     const area = ringArea(f);
@@ -133,16 +153,21 @@ export function buildCampus(world, scene, opts, progress = () => {}) {
       continue;
     }
     const housey = HOUSEY.has(b.t) || (b.t === 'yes' && !b.u && area < 220);
-    const isModern = !housey && b.n && MODERN.test(b.n);
-    const wallCol = pick(isModern ? MODERN_WALLS : (b.u || b.n && onCampusPt(f[0], f[1])) ? UNI_WALLS : housey ? HOUSE_WALLS : b.t === 'apartments' || b.t === 'dormitory' ? APT_WALLS : OTHER_WALLS, id);
+    const onUni = !!(b.u || b.n && onCampusPt(f[0], f[1]) || onCampusPt(f[0], f[1]));
+    const st = housey ? null : styleFor(b, onUni, T.hash(id), T.hash(id + 5));
+    if (st && st.h) b.h = st.h;
+    const wallCol = st ? tmpC.set(st.wall).clone() : pick(HOUSE_WALLS, id);
     const o = housey && !b.holes && area > 35 && area < 450 ? obb(f) : null;
     const gable = o && area / o.area > 0.78;
     const roofH = gable ? Math.min(2.6, 0.32 * Math.min(o.a1 - o.a0, o.b1 - o.b0)) : 0;
     const eave = Math.max(2.6, b.h - roofH);
-    const geo = housey ? house : isModern ? modern : facade;
-    const bay = housey ? 12 : 12, floor = housey ? 6.4 : 14.4;
+    const geo = housey ? house : geoBy[st.kind];
+    const bay = st && st.kind === 'block' ? 24 : 12, floor = housey ? 6.4 : st.kind === 'block' ? eave : 14.4;
     wallRing(geo, f, 0, eave, wallCol, bay, floor, true, b.h);
     for (const h of b.holes || []) wallRing(geo, h, 0, eave, wallCol, bay, floor, true, b.h);
+    const fascia = st && st.fascia && !b.holes && area > 120 ? st.fascia : 0;
+    if (fascia) slab(f, eave - 0.9, eave + 0.3, fascia, tmpC.set(st.trim).clone());
+    if (st && st.cornice && !b.holes) slab(f, eave - 0.55, eave - 0.2, st.cornice, tmpC.set(st.trim).clone());
     if (gable) {
       // ridge along the long side, with a small overhang; gable ends in the wall colour
       let { ux, uz, a0, a1, b0, b1 } = o;
@@ -172,8 +197,8 @@ export function buildCampus(world, scene, opts, progress = () => {}) {
     } else {
       const rc = pick(FLAT_ROOFS, id + 3);
       flatRoof(roofs, b, eave, rc);
-      if (!housey && area > 120) {                         // parapet with a light coping
-        const cap = tmpC.copy(wallCol).lerp(new THREE.Color('#e8e2d6'), isModern ? 0.7 : 0.45).clone();
+      if (!housey && area > 120 && !fascia) {              // parapet with a coping in the building's trim colour
+        const cap = tmpC.set(st.trim).clone();
         wallRing(trim, f, eave, eave + 0.9, cap, 3, 3, false, 0);
         for (const h of b.holes || []) wallRing(trim, h, eave, eave + 0.9, cap, 3, 3, false, 0);
       }
@@ -185,22 +210,28 @@ export function buildCampus(world, scene, opts, progress = () => {}) {
           const cx = a * o2.ux - bb * o2.uz, cz = a * o2.uz + bb * o2.ux;
           if (!pointInRing(cx, cz, f)) continue;
           const sx = 1.6 + 2.6 * T.hash(id + k * 7), sz = 1.6 + 2.6 * T.hash(id + k * 11);
-          box(roofs, cx, cz, sx, sz, eave, eave + 1.0 + 1.2 * T.hash(id + k), tmpC.set('#c9c7c2').clone());
+          box(roofs, cx, cz, sx, sz, eave + (fascia ? 0.3 : 0), eave + (fascia ? 0.3 : 0) + 1.0 + 1.2 * T.hash(id + k), tmpC.set('#c9c7c2').clone());
         }
       }
     }
   }
   progress('Raising the buildings');
 
-  const [fMap, fEm] = T.facadeTextures(), [hMap, hEm] = T.houseTextures(), [mMap, mEm] = T.modernTextures();
-  const modernMat = new THREE.MeshStandardMaterial({ map: mMap, emissiveMap: mEm, emissive: '#ffffff', emissiveIntensity: 0, vertexColors: true, roughness: 0.35, metalness: 0.25 });
+  const [hMap, hEm] = T.houseTextures();
+  const texFor = { facade: T.facadeTextures, modern: T.modernTextures };
+  const styleMats = {};
+  for (const k of KINDS) {
+    if (!geoBy[k].p.length) continue;
+    const [map, em] = texFor[k] ? texFor[k]() : T.styleTextures(k);
+    const glassy = k === 'glass' || k === 'modern';
+    styleMats[k] = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: 0, vertexColors: true, roughness: k === 'glass' ? 0.22 : glassy ? 0.35 : k === 'band' || k === 'classical' || k === 'block' ? 0.75 : 0.82, metalness: k === 'glass' ? 0.4 : glassy ? 0.25 : 0 });
+  }
   const trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
-  const facadeMat = new THREE.MeshStandardMaterial({ map: fMap, emissiveMap: fEm, emissive: '#ffffff', emissiveIntensity: 0, vertexColors: true, roughness: 0.82 });
   const houseMat = new THREE.MeshStandardMaterial({ map: hMap, emissiveMap: hEm, emissive: '#ffffff', emissiveIntensity: 0, vertexColors: true, roughness: 0.9 });
   const roofMat = new THREE.MeshStandardMaterial({ map: T.roofTexture(), vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
   const shingleMat = new THREE.MeshStandardMaterial({ map: T.shingleTexture(), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
   const meshes = [];
-  for (const [g, m] of [[facade, facadeMat], [modern, modernMat], [house, houseMat], [roofs, roofMat], [shingles, shingleMat], [trim, trimMat]]) {
+  for (const [g, m] of [...Object.keys(styleMats).map(k => [geoBy[k], styleMats[k]]), [house, houseMat], [roofs, roofMat], [shingles, shingleMat], [trim, trimMat]]) {
     if (!g.p.length) continue;
     const mesh = new THREE.Mesh(g.build(), m);
     mesh.castShadow = hi; mesh.receiveShadow = true; mesh.renderOrder = 10;
@@ -366,7 +397,7 @@ export function buildCampus(world, scene, opts, progress = () => {}) {
   poles.castShadow = hi; pools.renderOrder = 9; pools.visible = false;
   for (const m of [poles, heads, pools]) { m.computeBoundingSphere(); scene.add(m); }
   const setNight = (on) => {
-    facadeMat.emissiveIntensity = on ? 1.1 : 0; houseMat.emissiveIntensity = on ? 0.9 : 0; modernMat.emissiveIntensity = on ? 1.2 : 0;
+    for (const k in styleMats) styleMats[k].emissiveIntensity = on ? (k === 'glass' || k === 'modern' ? 1.2 : 1.1) : 0; houseMat.emissiveIntensity = on ? 0.9 : 0;
     headMat.emissiveIntensity = on ? 3 : 0; pools.visible = on; poolMat.opacity = on ? 0.85 : 0;
   };
 

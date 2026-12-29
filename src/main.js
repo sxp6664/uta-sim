@@ -13,6 +13,7 @@ import { sunPosition, arlingtonNow, arlingtonToDate, fmtClock } from './sun.js';
 import { loadSettings, openSettings, keysFor } from './settings.js';
 import { openTimetable, loadClasses, nextClass, describeWhen } from './timetable.js';
 import { createActivities } from './activities.js';
+import { createLocator } from './locate.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls = '', text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -144,7 +145,7 @@ function listStarts() {
   const q = $('sq').value.trim().toLowerCase(), box = $('slist'); box.replaceChildren();
   let list = places;
   if (startCat === 'popular' && !q) list = POPULAR.map(n => places.find(p => p.name === n)).filter(Boolean);
-  else list = places.filter(p => (startCat === 'popular' || p.cat === startCat) && (!q || p.name.toLowerCase().includes(q) || (CODES[p.name] || '').toLowerCase() === q));
+  else list = places.filter(p => (startCat === 'popular' || p.cat === startCat) && (!q || p.name.toLowerCase().includes(q) || (CODES[p.name] || '').toLowerCase() === q)).sort((a, b) => q ? rank(a, q) - rank(b, q) || a.name.localeCompare(b.name) : 0);
   for (const p of list.slice(0, 60)) {
     const b = el('button', 'srow' + (startPlace === p ? ' on' : ''));
     b.append(el('b', '', p.name), el('span', '', (CODES[p.name] ? CODES[p.name] + ' · ' : '') + p.sub));
@@ -189,6 +190,7 @@ async function load() {
   setupStartUI();
   rebuildPlayer();
   drawMap();
+  setupLocator();
   applyQuality(); applySetting('crowd', S.crowd); applySetting('traffic', S.traffic); applySetting('viewDist', S.viewDist);
   acts = createActivities({
     get pos() { return focusPos(); }, places, graph, scene, makeBeacon, teleport, sfx, toast,
@@ -237,10 +239,15 @@ const arrowFor = (x, z) => {
   const f = focusPos(), dx = x - f.x, dz = z - f.z;
   return Math.atan2(dx * -Math.cos(camYaw) + dz * Math.sin(camYaw), dx * Math.sin(camYaw) + dz * Math.cos(camYaw));
 };
+// Search order: exact code, then names that start with the query, then campus places, then the rest.
+function rank(p, q) {
+  const n = p.name.toLowerCase();
+  return ((CODES[p.name] || '').toLowerCase() === q ? 0 : 4) + (n.startsWith(q) || n.split(' ').some(w => w.startsWith(q)) ? 0 : 2) + (p.cat === 'around' ? 1 : 0);
+}
 function listPlaces() {
   const q = $('q').value.trim().toLowerCase(), f = focusPos();
   const list = places.filter(p => (cat === 'all' || p.cat === cat) && (!q || p.name.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q) || (CODES[p.name] || '').toLowerCase() === q))
-    .map(p => ({ p, d: Math.hypot(p.x - f.x, p.z - f.z) })).sort((a, b) => q ? a.p.name.localeCompare(b.p.name) : a.d - b.d).slice(0, 80);
+    .map(p => ({ p, d: Math.hypot(p.x - f.x, p.z - f.z) })).sort((a, b) => q ? rank(a.p, q) - rank(b.p, q) || a.d - b.d : a.d - b.d).slice(0, 80);
   const box = $('results'); box.replaceChildren();
   for (const { p, d } of list) {
     const row = el('div', 'res'), nm = el('div', 'nm');
@@ -339,6 +346,89 @@ function updateNav(dt, t) {
   if (r.off > 20 && rerouteT <= 0) { rerouteT = 1.5; guideTo(p); }
 }
 
+// ---------- my real location (GPS), like a phone's maps app
+// "My location" puts you where you really are on campus and follows you as you walk: the
+// avatar walks to each new GPS fix, the route reroutes when you leave it, and you arrive like
+// in a maps app. Off campus you can set your spot on the map or simulate a walk instead.
+let loc = null, live = false, liveTarget = null, accRing = null, pickSpot = false;
+function setupLocator() {
+  loc = createLocator(campus.bounds, {
+    fix(L, src) {
+      liveTarget = { x: L.x, z: L.z };
+      if (src === 'first') {
+        if (ride.mode === 'drone' || ride.mode !== 'walk') setMode('walk', true);
+        const [fx, fz] = freeSpot(L.x, L.z); teleport(fx, fz); liveTarget = { x: fx, z: fz };
+        live = true; showLive();
+        toast(L.mode === 'manual' ? 'This is you. Pick a place with Find, then walk there.' : L.mode === 'sim' ? 'Simulated walk started' : 'Found you. Pick a place with Find and start walking.');
+      }
+      showLive();
+    },
+    away(km) { openLocDlg('away', km); },
+    error(code) { openLocDlg(code); },
+    stop() { live = false; liveTarget = null; showLive(); },
+    simDone() { toast('Simulated walk finished'); },
+  });
+  accRing = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: '#2f9bff', transparent: true, opacity: 0.18, depthWrite: false, fog: false }));
+  accRing.rotation.x = -Math.PI / 2; accRing.position.y = 0.12; accRing.renderOrder = 8; accRing.visible = false; scene.add(accRing);
+}
+function showLive() {
+  const on = !!loc && loc.L.mode !== 'off';
+  $('live').classList.toggle('on', on);
+  if (!on) { if (accRing) accRing.visible = false; return; }
+  const L = loc.L, what = L.mode === 'sim' ? 'Simulated GPS' : L.mode === 'manual' ? 'Your spot (set by hand)' : L.mode === 'waiting' ? 'Finding you…' : 'Live location';
+  $('liveTxt').textContent = live ? `${what}${L.mode === 'gps' || L.mode === 'sim' ? ` · ±${Math.round(L.acc)} m` : ''}` : `${what} · paused`;
+  $('liveGo').style.display = live ? 'none' : '';
+}
+function startLocate() {
+  initAudio();
+  if (loc.L.mode === 'gps' || loc.L.mode === 'sim') { live = true; showLive(); return; }
+  loc.startGPS(); showLive();
+}
+function openLocDlg(kind, km) {
+  const msg = {
+    away: [`You're ${km == null ? 'far' : km > 100 ? Math.round(km).toLocaleString() + ' km' : km.toFixed(1) + ' km'} from UTA`, 'Your live location works once you are on or near campus. Until then, set your spot on the map or try a simulated walk.'],
+    denied: ['Location is turned off for this site', 'Allow location for this page in your browser settings (iPhone Safari: tap aA, then Website Settings, then Location), then tap My location again.'],
+    insecure: ['Location needs a secure link', 'Open the game from its https:// address (the GitHub Pages link) to use your location.'],
+    nogps: ['This browser has no location', 'Set your spot on the map instead.'],
+    timeout: ['Could not find you', 'GPS took too long. Step outside or near a window and try again, or set your spot on the map.'],
+    unavailable: ['Could not find you', 'Your device did not give a location. Try again, or set your spot on the map.'],
+  }[kind] || ['Location', ''];
+  $('locH').textContent = msg[0]; $('locP').textContent = msg[1];
+  $('locDlg').classList.add('open'); keys.clear();
+}
+function stopLive() { loc?.stop(); live = false; liveTarget = null; showLive(); }
+// Each frame while live: walk the avatar toward the latest fix (jump if far), face the way you move,
+// or your compass heading when you stand still.
+function followLive(dt) {
+  if (!live || !liveTarget) return false;
+  const dx = liveTarget.x - pos.x, dz = liveTarget.z - pos.z, d = Math.hypot(dx, dz);
+  if (d > 40) { const [fx, fz] = freeSpot(liveTarget.x, liveTarget.z); pos.set(fx, 0, fz); snapCam = true; return true; }
+  const want = d < 0.6 ? 0 : Math.min(d * 1.2, d > 8 ? 4.5 : 1.6);
+  const k = 1 - Math.exp(-dt * 6);
+  vel.x += ((d > 0.01 ? dx / d : 0) * want - vel.x) * k; vel.z += ((d > 0.01 ? dz / d : 0) * want - vel.z) * k;
+  let nx = pos.x + vel.x * dt, nz = pos.z + vel.z * dt;
+  [nx, nz] = campus.walls.resolve(nx, nz, 0.35);
+  speedNow = Math.hypot(nx - pos.x, nz - pos.z) / Math.max(dt, 1e-4);
+  pos.x = nx; pos.z = nz;
+  let face = null;
+  if (speedNow > 0.3) face = Math.atan2(vel.x, vel.z);
+  else if (loc.L.heading != null) face = Math.PI - loc.L.heading * Math.PI / 180;   // compass: 0 = north = -z
+  if (face != null) { let a = face - yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); yaw += a * Math.min(1, dt * 5); }
+  if (performance.now() - lastDrag > 1500 && camMode === 'third') { let a = yaw - camYaw; a = Math.atan2(Math.sin(a), Math.cos(a)); camYaw += a * Math.min(1, dt * 1.5); }
+  accRing.visible = true; accRing.position.set(loc.L.x, 0.12, loc.L.z); accRing.scale.setScalar(Math.max(2, Math.min(60, loc.L.acc)));
+  return true;
+}
+$('locBtn').onclick = startLocate;
+$('liveX').onclick = stopLive;
+$('liveGo').onclick = () => { live = true; showLive(); };
+$('locClose').onclick = () => $('locDlg').classList.remove('open');
+$('locMap').onclick = () => { $('locDlg').classList.remove('open'); pickSpot = true; $('map').querySelector('.t2').textContent = 'Tap where you are · Esc to cancel'; if (!$('map').classList.contains('open')) toggleMap(); };
+$('locSim').onclick = () => {
+  $('locDlg').classList.remove('open');
+  if (!route) { toast('Pick a destination first: Find, then Guide me. Then tap My location → Simulate.'); openFind(); return; }
+  const pts = route.pts.slice(); loc.simulate(pts, pos.x, pos.z);
+};
+
 // ---------- moving around
 function freeSpot(x, z) {
   const ok = (a, b) => campus.insideBuilding(a, b) < 0 && campus.walls.clearance(a, b, 2) > 0.9;
@@ -429,7 +519,7 @@ function startGame() {
 $('go').onclick = startGame;
 function resume() { $('pause').classList.remove('open'); $('title').style.display = 'none'; document.body.classList.add('playing'); state = 'play'; }
 function pause() { state = 'paused'; keys.clear(); $('pause').classList.add('open'); }
-function anyPanel() { return ['find', 'map', 'classes', 'acts', 'settings', 'creator', 'pause', 'howto', 'info', 'done'].find(id => $(id).classList.contains('open')); }
+function anyPanel() { return ['find', 'map', 'classes', 'acts', 'settings', 'creator', 'pause', 'howto', 'info', 'done', 'locDlg'].find(id => $(id).classList.contains('open')); }
 function closePanel(id) { if (id === 'map') toggleMap(); else if (id === 'find') closeFind(); else { $(id).classList.remove('open'); if (id === 'pause') resume(); } }
 addEventListener('keydown', (e) => {
   initAudio();
@@ -480,7 +570,7 @@ function moveJoy(e) {
 }
 let touchRun = false;
 $('bRun').onclick = () => { touchRun = !touchRun; $('bRun').classList.toggle('on', touchRun); };
-$('bMap').onclick = () => toggleMap(); $('bFind').onclick = () => openFind(); $('bUse').onclick = () => doInteract(); $('bMenu').onclick = () => pause();
+$('bLoc').onclick = () => startLocate(); $('bMap').onclick = () => toggleMap(); $('bFind').onclick = () => openFind(); $('bUse').onclick = () => doInteract(); $('bMenu').onclick = () => pause();
 $('bUp').addEventListener('pointerdown', () => { keys.add('Space'); if (ride.mode === 'drone') drone.flying = true; }); $('bUp').addEventListener('pointerup', () => keys.delete('Space'));
 $('bDown').addEventListener('pointerdown', () => keys.add('ShiftLeft')); $('bDown').addEventListener('pointerup', () => keys.delete('ShiftLeft'));
 
@@ -597,7 +687,7 @@ function drawMap() {
   lines(world.roads, '#ffffff', 1.25); lines(world.roads.filter(r => r.w >= 10), '#f6d48f', 1.0);
   for (const b of world.buildings) { g.fillStyle = b.u ? '#c46d45' : '#a59c92'; P(b.p); g.fill(); }
 }
-function toggleMap() { const m = $('map'), open = !m.classList.contains('open'); m.classList.toggle('open', open); if (open) renderBigMap(); }
+function toggleMap() { const m = $('map'), open = !m.classList.contains('open'); m.classList.toggle('open', open); if (open) renderBigMap(); else if (pickSpot) { pickSpot = false; m.querySelector('.t2').innerHTML = MAP_HINT; } }
 function renderBigMap() {
   const c = $('mapc'), s = Math.min(innerWidth * 0.94 / mapCanvas.width, innerHeight * 0.82 / mapCanvas.height);
   c.width = Math.round(mapCanvas.width * s * devicePixelRatio); c.height = Math.round(mapCanvas.height * s * devicePixelRatio);
@@ -614,13 +704,20 @@ function renderBigMap() {
     g.lineWidth = 3 * devicePixelRatio; g.strokeStyle = 'rgba(255,255,255,0.9)'; g.strokeText(label, X, Y); g.fillStyle = '#3b2416'; g.fillText(label, X, Y);
   }
   if (route) { g.strokeStyle = '#f58025'; g.lineWidth = 4 * devicePixelRatio; g.beginPath(); for (let i = 0; i < route.pts.length; i += 2) { const X = (route.pts[i] - map0[0]) * k, Y = (route.pts[i + 1] - map0[1]) * k; i ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke(); }
+  if (loc && loc.L.mode !== 'off' && loc.L.mode !== 'waiting') {
+    const LX = (loc.L.x - map0[0]) * k, LY = (loc.L.z - map0[1]) * k;
+    g.fillStyle = 'rgba(47,155,255,0.2)'; g.beginPath(); g.arc(LX, LY, Math.max(8 * devicePixelRatio, loc.L.acc * k), 0, 7); g.fill();
+    g.fillStyle = '#1a73e8'; g.strokeStyle = '#fff'; g.lineWidth = 3 * devicePixelRatio; g.beginPath(); g.arc(LX, LY, 7 * devicePixelRatio, 0, 7); g.fill(); g.stroke();
+  }
   const f = focusPos(), X = (f.x - map0[0]) * k, Y = (f.z - map0[1]) * k;
   g.save(); g.translate(X, Y); g.rotate(Math.PI - (ride.mode === 'drone' ? drone.yaw : yaw)); g.fillStyle = '#0064b1'; g.strokeStyle = '#fff'; g.lineWidth = 2 * devicePixelRatio;
   const a = 9 * devicePixelRatio; g.beginPath(); g.moveTo(0, -a * 1.3); g.lineTo(a, a); g.lineTo(0, a * 0.4); g.lineTo(-a, a); g.closePath(); g.fill(); g.stroke(); g.restore();
 }
+const MAP_HINT = $('map').querySelector('.t2').innerHTML;
 $('mapc').addEventListener('click', (e) => {
   const r = $('mapc').getBoundingClientRect();
   const x = map0[0] + (e.clientX - r.left) / r.width * mapCanvas.width / MAPK, z = map0[1] + (e.clientY - r.top) / r.height * mapCanvas.height / MAPK;
+  if (pickSpot) { pickSpot = false; $('map').querySelector('.t2').innerHTML = MAP_HINT; toggleMap(); loc.setManual(x, z); return; }
   teleport(x, z); toggleMap(); toast('You went there');
 });
 function drawMini() {
@@ -634,6 +731,11 @@ function drawMini() {
   g.drawImage(mapCanvas, -(f.x - map0[0]) * MAPK, -(f.z - map0[1]) * MAPK);
   if (route) { g.strokeStyle = '#f58025'; g.lineWidth = 5; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < route.pts.length; i += 2) { const X = (route.pts[i] - f.x) * MAPK, Y = (route.pts[i + 1] - f.z) * MAPK; i ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke(); }
   if (ride.mode === 'drone') { g.fillStyle = '#23262b'; g.beginPath(); g.arc((pos.x - f.x) * MAPK, (pos.z - f.z) * MAPK, 5, 0, 7); g.fill(); }
+  if (loc && loc.L.mode !== 'off' && loc.L.mode !== 'waiting') {
+    const X = (loc.L.x - f.x) * MAPK, Y = (loc.L.z - f.z) * MAPK;
+    g.fillStyle = 'rgba(47,155,255,0.18)'; g.beginPath(); g.arc(X, Y, Math.max(6, loc.L.acc * MAPK), 0, 7); g.fill();
+    g.fillStyle = '#1a73e8'; g.strokeStyle = '#fff'; g.lineWidth = 3 / zoom; g.beginPath(); g.arc(X, Y, 7 / zoom, 0, 7); g.fill(); g.stroke();
+  }
   g.restore();
   g.save(); g.translate(R, R); g.rotate(camYaw - heading); g.fillStyle = ride.mode === 'drone' ? '#f58025' : '#0064b1'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, -16); g.lineTo(11, 12); g.lineTo(0, 5); g.lineTo(-11, 12); g.closePath(); g.fill(); g.stroke(); g.restore();
@@ -706,7 +808,15 @@ function step(dt) {
   if (joy.id !== null) { ix = joy.x; iz = -joy.y; }
   const run = (S.sprintMode === 'toggle' ? sprintLatch : down('sprint')) || touchRun || (joy.id !== null && Math.hypot(joy.x, joy.y) > 0.92);
   if (seated && (Math.abs(ix) > 0.1 || Math.abs(iz) > 0.1)) seated = null;
-  if (ride.mode === 'walk' || ride.mode === 'drone') {
+  if (live && (Math.abs(ix) > 0.1 || Math.abs(iz) > 0.1)) { live = false; showLive(); toast('Live location paused. Tap Follow me to resume.'); }
+  if (live && ride.mode === 'walk') {
+    seated = null; followLive(dt);
+    phase += dt * (speedNow > 0.2 ? 2.2 + speedNow * 1.75 : 0);
+    player.root.position.copy(pos); player.root.rotation.y = yaw;
+    player.pose({ phase, blend: THREE.MathUtils.clamp(speedNow / 6.5, 0, 1) * (speedNow > 3 ? 1 : 0.75), time: t });
+    if (speedNow > 0.5) { const stepNo = Math.floor(phase / Math.PI); if (stepNo !== lastStepPh) { lastStepPh = stepNo; sfx.step(campus.roads.clearance(pos.x, pos.z, 1) <= 0 ? 'concrete' : 'grass', false); } }
+  } else if (ride.mode === 'walk' || ride.mode === 'drone') {
+    if (accRing) accRing.visible = false;
     const pilot = ride.mode === 'drone';
     const mag = pilot ? 0 : Math.min(1, Math.hypot(ix, iz));
     const want = mag > 0.05 ? (run ? 6.2 : 1.9 * S.walkSpeed) * mag : 0;
@@ -840,5 +950,5 @@ window.__sim = {
   guideTo: (n) => guideTo(places.find(p => p.name === n)), get acts() { return acts; }, get places() { return places; }, get pos() { return pos; }, get yaw() { return yaw; },
   set camYaw(v) { camYaw = v; }, get camYaw() { return camYaw; }, keys, teleport, setClock: (m) => { S.clock = 'game'; gameMin = m; updateSun(); }, get fps() { return fps; }, get state() { return state; },
   get campus() { return campus; }, get named() { return named; }, get drone() { return drone; }, toggleCamera, doInteract, get nearList() { return nearList; }, get seated() { return seated; },
-  camera, renderer, scene, step: (dt) => step(dt), start: startGame, S,
+  camera, renderer, scene, step: (dt) => step(dt), start: startGame, S, get loc() { return loc; }, get live() { return live; }, startLocate, stopLive,
 };

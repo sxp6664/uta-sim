@@ -231,3 +231,122 @@ export function softDot() {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   return toTexture(c, 1);
 }
+
+// ---- Building families seen on the UTA campus (from photos). Every tile is 12 m wide by 4 floors
+// (14.4 m) tall, 512 px square, so one floor is 128 px and a metre is about 42 px. Walls are near
+// white, so each building's vertex colour gives its own brick, stone or glass tone. The second canvas
+// is the night map: which windows glow.
+function brickBase(g, mortar = '#d6d2ca', lo = 222, span = 30) {
+  g.fillStyle = mortar; g.fillRect(0, 0, 512, 512);
+  for (let y = 0, row = 0; y < 512; y += 6, row++) for (let x = (row % 2) * 8 - 8; x < 512; x += 16) {
+    const v = lo + Math.floor(rnd() * span); g.fillStyle = `rgb(${v},${v - 2},${v - 6})`; g.fillRect(x + 1, y + 1, 15, 5);
+  }
+  noise(g, 512, 512, 5000, 0.14, ['#bdbdbd', '#f2f2f2']);
+}
+function stoneBase(g, joints = 64) {
+  g.fillStyle = '#f1efe9'; g.fillRect(0, 0, 512, 512);
+  noise(g, 512, 512, 9000, 0.12, ['#d9d6cf', '#ffffff', '#cfcac0']);
+  g.fillStyle = 'rgba(0,0,0,0.07)';
+  for (let y = 0; y < 512; y += joints / 2) g.fillRect(0, y, 512, 1.5);
+  for (let y = 0, r = 0; y < 512; y += joints / 2, r++) for (let x = (r % 2) * joints / 2; x < 512; x += joints) g.fillRect(x, y, 1.5, joints / 2);
+}
+function glassFill(g, x, y, w, h, light = '#8fb0c8', mid = '#3e5a70', dark = '#24323e') {
+  const gr = g.createLinearGradient(0, y, 0, y + h);
+  gr.addColorStop(0, light); gr.addColorStop(0.5, mid); gr.addColorStop(1, dark);
+  g.fillStyle = gr; g.fillRect(x, y, w, h);
+}
+function glow(ge, x, y, w, h, p = 0.45) {
+  if (rnd() > p) return;
+  const warm = rnd() < 0.7, lg = ge.createLinearGradient(0, y, 0, y + h);
+  lg.addColorStop(0, warm ? '#ffdcaa' : '#dbeeff'); lg.addColorStop(1, warm ? '#c88d45' : '#8fb3d6');
+  ge.fillStyle = lg; ge.fillRect(x, y, w, h);
+}
+export function styleTextures(kind) {
+  const [c, g] = canvas(512, 512), [e, ge] = canvas(512, 512);
+  ge.fillStyle = '#000'; ge.fillRect(0, 0, 512, 512);
+  if (kind === 'strip') {                 // buff brick with long ribbon windows (Nedderman, Library, ERB)
+    brickBase(g);
+    for (let f = 0; f < 4; f++) {
+      const y = f * 128 + 44, h = 52;
+      g.fillStyle = '#ecebe6'; g.fillRect(0, y - 5, 512, 5); g.fillRect(0, y + h, 512, 7);
+      glassFill(g, 0, y, 512, h, '#a9c2d4', '#5d7b92', '#33485a');
+      g.fillStyle = '#5f6366'; for (let x = 0; x < 512; x += 32) g.fillRect(x, y, 3, h);
+      for (let x = 0; x < 512; x += 64) glow(ge, x + 3, y, 61, h, 0.5);
+    }
+  } else if (kind === 'grid') {           // buff brick with a grid of small deep windows (Business, Life Science)
+    brickBase(g);
+    for (let f = 0; f < 4; f++) for (let i = 0; i < 8; i++) {
+      const x = i * 64 + 19, y = f * 128 + 40;
+      g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x - 3, y - 3, 32, 54);
+      glassFill(g, x, y, 26, 46, '#6f879a', '#38495a', '#1f2a34');
+      g.fillStyle = '#e6e3dc'; g.fillRect(x - 3, y + 46, 32, 5);
+      glow(ge, x, y, 26, 46, 0.4);
+    }
+  } else if (kind === 'classical') {      // cream stone, tall arched windows, pilasters, belt courses (Ransom, Preston)
+    stoneBase(g, 48);
+    for (let f = 0; f < 4; f++) {
+      const y0 = f * 128;
+      g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(0, y0 + 118, 512, 10);
+      g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, y0 + 128 - 1, 512, 2);
+      for (let i = 0; i < 4; i++) {
+        const bx = i * 128;
+        g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(bx, y0, 12, 118);
+        g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(bx + 12, y0, 3, 118);
+        for (const wx of [bx + 34, bx + 78]) {
+          const wy = y0 + 22, ww = 26, wh = 78;
+          g.fillStyle = '#fbfaf6'; g.beginPath(); g.moveTo(wx - 4, wy + wh + 4); g.lineTo(wx - 4, wy + 10); g.arc(wx + ww / 2, wy + 10, ww / 2 + 4, Math.PI, 0); g.lineTo(wx + ww + 4, wy + wh + 4); g.fill();
+          const gr = g.createLinearGradient(0, wy, 0, wy + wh); gr.addColorStop(0, '#7f97a8'); gr.addColorStop(1, '#2a3540');
+          g.fillStyle = gr; g.beginPath(); g.moveTo(wx, wy + wh); g.lineTo(wx, wy + 10); g.arc(wx + ww / 2, wy + 10, ww / 2, Math.PI, 0); g.lineTo(wx + ww, wy + wh); g.fill();
+          g.fillStyle = '#fbfaf6'; g.fillRect(wx + ww / 2 - 1.5, wy, 3, wh); for (let k = 1; k < 4; k++) g.fillRect(wx, wy + 10 + k * 17, ww, 2);
+          g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(wx - 6, wy + wh + 4, ww + 12, 4);
+          if (rnd() < 0.5) { ge.fillStyle = '#ffd7a0'; ge.beginPath(); ge.moveTo(wx, wy + wh); ge.lineTo(wx, wy + 10); ge.arc(wx + ww / 2, wy + 10, ww / 2, Math.PI, 0); ge.lineTo(wx + ww, wy + wh); ge.fill(); }
+        }
+      }
+    }
+  } else if (kind === 'band') {           // white concrete with thin dark ribbon windows (Woolf Hall)
+    g.fillStyle = '#f4f3ef'; g.fillRect(0, 0, 512, 512);
+    noise(g, 512, 512, 7000, 0.12, ['#dcdad4', '#ffffff']);
+    g.fillStyle = 'rgba(0,0,0,0.06)'; for (let x = 0; x < 512; x += 128) g.fillRect(x, 0, 2, 512);
+    for (let f = 0; f < 4; f++) {
+      const y = f * 128 + 54, h = 26;
+      glassFill(g, 0, y, 512, h, '#4a5660', '#262e35', '#161b20');
+      g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(0, y + h, 512, 4);
+      for (let x = 0; x < 512; x += 64) glow(ge, x + 2, y, 60, h, 0.45);
+    }
+  } else if (kind === 'glass') {          // curtain wall: glass with a mullion grid (SEIR, MAC, Trinity)
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 512);
+    for (let f = 0; f < 4; f++) {
+      const y = f * 128;
+      glassFill(g, 0, y + 14, 512, 114, '#a9c4d8', '#5a7c96', '#2e4458');
+      g.fillStyle = 'rgba(255,255,255,0.13)';
+      for (let k = 0; k < 5; k++) { const x0 = rnd() * 512; g.beginPath(); g.moveTo(x0, y + 14); g.lineTo(x0 + 50, y + 14); g.lineTo(x0 + 10, y + 128); g.lineTo(x0 - 40, y + 128); g.fill(); }
+      g.fillStyle = '#d4d8db'; g.fillRect(0, y, 512, 14);
+      g.fillStyle = '#c9ced2'; for (let x = 0; x <= 512; x += 64) g.fillRect(x - 2, y, 4, 128);
+      for (let x = 0; x < 512; x += 64) glow(ge, x + 2, y + 14, 60, 112, 0.42);
+    }
+  } else if (kind === 'tower') {          // tall brick tower with few small windows (Hammond, Carlisle)
+    brickBase(g);
+    for (let f = 0; f < 4; f++) for (let i = 0; i < 4; i++) {
+      const x = i * 128 + 52, y = f * 128 + 40;
+      g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x - 3, y - 3, 30, 52);
+      glassFill(g, x, y, 24, 44, '#55606b', '#2b333b', '#191e23');
+      glow(ge, x, y, 24, 44, 0.45);
+    }
+  } else if (kind === 'blank') {          // mostly solid brick, a few narrow slot windows (Science Hall, Texas Hall)
+    brickBase(g);
+    for (let f = 0; f < 4; f++) {
+      const y = f * 128 + 70;
+      g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(0, f * 128 + 125, 512, 3);
+      for (let i = 0; i < 2; i++) { const x = i * 256 + 120; glassFill(g, x, y, 90, 30, '#6d8292', '#36475a', '#1e2833'); g.fillStyle = '#ddd8cf'; g.fillRect(x - 3, y + 30, 96, 4); glow(ge, x, y, 90, 30, 0.4); }
+    }
+  } else if (kind === 'block') {          // Pickard Hall: smooth sandstone with one wide glass band; the tile spans the full height
+    stoneBase(g, 96);
+    const y = 175, h = 150;
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, y - 8, 512, 8);
+    glassFill(g, 0, y, 512, h, '#9fbcd2', '#4d6f8a', '#25384a');
+    g.fillStyle = 'rgba(255,255,255,0.12)'; for (let k = 0; k < 4; k++) { const x0 = rnd() * 512; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + 60, y); g.lineTo(x0 + 10, y + h); g.lineTo(x0 - 50, y + h); g.fill(); }
+    g.fillStyle = '#7a8086'; for (let x = 0; x < 512; x += 43) g.fillRect(x, y, 3, h); g.fillRect(0, y + h / 2, 512, 3);
+    for (let x = 0; x < 512; x += 43) glow(ge, x + 3, y, 40, h, 0.55);
+  }
+  return [toTexture(c), toTexture(e)];
+}
