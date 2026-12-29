@@ -5,10 +5,10 @@ import { clothTexture } from './textures.js';
 const capGeo = new Map();
 function capsule(r, len) {
   const k = r.toFixed(3) + '_' + len.toFixed(3);
-  if (!capGeo.has(k)) capGeo.set(k, new THREE.CapsuleGeometry(r, len, 4, 10));
+  if (!capGeo.has(k)) capGeo.set(k, new THREE.CapsuleGeometry(r, len, 3, 8));
   return capGeo.get(k);
 }
-const sphereGeo = new THREE.SphereGeometry(1, 12, 9);
+const sphereGeo = new THREE.SphereGeometry(1, 10, 7), smallSphere = new THREE.SphereGeometry(1, 6, 4);
 // A torso shaped like one: narrow waist, fuller chest, sloping shoulders (lathe profile, then flattened front to back).
 export const torsoGeo = new THREE.LatheGeometry([[0, -0.02], [0.135, -0.02], [0.14, 0.06], [0.152, 0.18], [0.168, 0.3], [0.17, 0.36], [0.15, 0.42], [0.1, 0.46], [0.05, 0.475], [0, 0.48]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
 export const capDomeGeo = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -72,14 +72,14 @@ export function makePerson(opts = {}) {
   if (opts.glasses) { const gm = mat('#141414', 0.3); for (const s2 of [-1, 1]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.005, 6, 14), gm); ring.position.set(0.04 * s2, 0.01, 0.105); head.add(ring); } const br = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.005, 0.005), gm); br.position.set(0, 0.012, 0.108); head.add(br); }
   if (opts.long) { const pony = new THREE.Mesh(capsule(0.035, 0.16), hairM); pony.position.set(0, -0.06, -0.11); pony.rotation.x = 0.3; head.add(pony); }
   const eyeM = mat('#140d0a', 0.3);
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(sphereGeo, eyeM); e.scale.setScalar(0.013); e.position.set(0.038 * s, 0.01, 0.098); head.add(e); }
-  for (const s of [-1, 1]) { const ear = new THREE.Mesh(sphereGeo, skin); ear.scale.set(0.018, 0.03, 0.02); ear.position.set(0.104 * s, 0.0, 0.0); head.add(ear); }
-  const nose = new THREE.Mesh(sphereGeo, skin); nose.scale.set(0.017, 0.022, 0.02); nose.position.set(0, -0.015, 0.108); head.add(nose);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(smallSphere, eyeM); e.scale.setScalar(0.013); e.position.set(0.038 * s, 0.01, 0.098); head.add(e); }
+  for (const s of [-1, 1]) { const ear = new THREE.Mesh(smallSphere, skin); ear.scale.set(0.018, 0.03, 0.02); ear.position.set(0.104 * s, 0.0, 0.0); head.add(ear); }
+  const nose = new THREE.Mesh(smallSphere, skin); nose.scale.set(0.017, 0.022, 0.02); nose.position.set(0, -0.015, 0.108); head.add(nose);
   if (opts.cap) {
     const cm = mat(opts.cap, 0.8), capG = new THREE.Group(); capG.position.y = 0.035; if (opts.capBack) capG.rotation.y = Math.PI; head.add(capG);
     const dome = new THREE.Mesh(capDomeGeo, cm); dome.scale.set(0.118, 0.1, 0.124); capG.add(dome);
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.01, 14, 1, false, -Math.PI / 2, Math.PI), cm); brim.scale.set(1, 1, 0.9); brim.position.set(0, 0.002, 0.1); brim.rotation.x = 0.12; capG.add(brim);
-    const btn = new THREE.Mesh(sphereGeo, cm); btn.scale.setScalar(0.012); btn.position.y = 0.1; capG.add(btn);
+    const btn = new THREE.Mesh(smallSphere, cm); btn.scale.setScalar(0.012); btn.position.y = 0.1; capG.add(btn);
   }
 
   const arms = [], legs = [];
@@ -89,7 +89,7 @@ export function makePerson(opts = {}) {
     const upper = limb(shoulder, 0.048, 0.2, sleeves ? shirt : skin, 0);
     const sleeve = new THREE.Mesh(capsule(0.058, 0.08), shirt); sleeve.position.y = -0.07; upper.pivot.add(sleeve); sleeve.castShadow = true;
     const fore = limb(upper.pivot, 0.042, 0.19, sleeves ? shirt : skin, -upper.len);
-    const hand = new THREE.Mesh(sphereGeo, skin); hand.scale.set(0.04, 0.058, 0.03); hand.position.y = -fore.len - 0.015; fore.pivot.add(hand);
+    const hand = new THREE.Mesh(smallSphere, skin); hand.scale.set(0.04, 0.058, 0.03); hand.position.y = -fore.len - 0.015; fore.pivot.add(hand);
     arms.push({ shoulder, upper: upper.pivot, fore: fore.pivot, hand, side: s });
 
     const hip = new THREE.Group(); hip.position.set(0.085 * s, 0, 0); hips.add(hip);

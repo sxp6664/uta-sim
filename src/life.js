@@ -2,7 +2,7 @@
 // outside buildings or sitting on benches and lawns, and walkers who keep appearing around you.
 import * as THREE from 'three';
 import { pointInRing } from './grid.js';
-import { makePerson, torsoGeo, capDomeGeo, SKINS } from './people.js';
+import { makePerson, SKINS } from './people.js';
 import { part, merge, box, cyl, sph } from './merge.js';
 
 let seed = 77;
@@ -35,18 +35,34 @@ function benchGeometry() {
 // A still figure, merged into one mesh so hundreds of them cost one draw call per variant.
 // Same proportions as the animated people: shaped torso, neck, head with hair, ears, arms with
 // hands, trousers or shorts, sneakers; optional cap, backpack, phone or laptop.
+const torsoLo = new THREE.LatheGeometry([[0, -0.02], [0.135, -0.02], [0.152, 0.18], [0.17, 0.33], [0.13, 0.44], [0, 0.48]].map(([r, y]) => new THREE.Vector2(r, y)), 8);
+const domeLo = new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+// Far away a figure is a few pixels tall, so it gets a very simple body (about 70 triangles).
+function figureLo(sitting, shirt, c) {
+  const hy = sitting ? 0.46 : 0.9, p = [];
+  p.push(part(box(0.32, 0.5, 0.2), shirt, 0, hy + 0.27, 0));
+  p.push(part(sph(0.11, 6, 4), c.skin, 0, hy + 0.68, 0));
+  p.push(part(sph(0.115, 6, 3), c.hair, 0, hy + 0.73, -0.01));
+  for (const s of [-1, 1]) {
+    p.push(part(box(0.09, 0.5, 0.09), c.skin, 0.2 * s, hy + 0.22, sitting ? 0.08 : 0, sitting ? -0.5 : 0, 0, 0));
+    if (sitting) { p.push(part(box(0.13, 0.13, 0.44), c.pants, 0.09 * s, hy, 0.2)); p.push(part(box(0.11, 0.44, 0.11), c.pants, 0.09 * s, hy - 0.22, 0.42)); }
+    else p.push(part(box(0.13, 0.88, 0.13), c.pants, 0.09 * s, 0.45, 0));
+  }
+  if (c.pack) p.push(part(box(0.27, 0.36, 0.13), c.pack, 0, hy + 0.27, -0.17));
+  return merge(p);
+}
 function figureGeometry(sitting, shirt, v) {
   const skin = pick(SKINS), pants = pick(['#2c3953', '#3b3b3b', '#4a4036', '#1f2a40', '#5d6f8c', '#c8b89a']), hair = pick(['#1c1410', '#2e1f17', '#120d0b', '#4a3020']);
   const shoe = pick(['#f1f0ec', '#2a2522', '#f1f0ec', '#3c4a63']), sole = '#efeee9';
   const p = [];
   const hy = sitting ? 0.46 : 0.9;                                   // hip height
-  p.push(part(torsoGeo, shirt, 0, hy + 0.05, 0, 0, 0, 0, 1.08, 1.0, 0.66));
-  p.push(part(cyl(0.05, 0.055, 0.1, 8), skin, 0, hy + 0.56, 0));
-  p.push(part(sph(0.11, 12, 9), skin, 0, hy + 0.7, 0.01, 0, 0, 0, 0.95, 1.12, 1));
-  p.push(part(sph(0.115, 12, 9), hair, 0, hy + 0.74, -0.005, 0, 0, 0, 0.98, 0.9, 1.02));
-  for (const s of [-1, 1]) p.push(part(sph(0.02, 6, 5), skin, 0.1 * s, hy + 0.7, 0.01, 0, 0, 0, 0.9, 1.5, 1));
+  p.push(part(torsoLo, shirt, 0, hy + 0.05, 0, 0, 0, 0, 1.08, 1.0, 0.66));
+  p.push(part(cyl(0.05, 0.055, 0.1, 6), skin, 0, hy + 0.56, 0));
+  p.push(part(sph(0.11, 9, 7), skin, 0, hy + 0.7, 0.01, 0, 0, 0, 0.95, 1.12, 1));
+  p.push(part(sph(0.115, 9, 6), hair, 0, hy + 0.74, -0.005, 0, 0, 0, 0.98, 0.9, 1.02));
+  for (const s of [-1, 1]) p.push(part(sph(0.02, 4, 3), skin, 0.1 * s, hy + 0.7, 0.01, 0, 0, 0, 0.9, 1.5, 1));
   if (v.cap) {
-    p.push(part(capDomeGeo, v.cap, 0, hy + 0.735, 0, 0, 0, 0, 0.118, 0.1, 0.124));
+    p.push(part(domeLo, v.cap, 0, hy + 0.735, 0, 0, 0, 0, 0.118, 0.1, 0.124));
     p.push(part(box(0.15, 0.012, 0.1), v.cap, 0, hy + 0.737, v.capBack ? -0.14 : 0.14));
   }
   if (v.pack) {
@@ -57,30 +73,31 @@ function figureGeometry(sitting, shirt, v) {
     // arms: upper arm, forearm, hand
     const phoneArm = v.phone && s < 0 && !sitting;
     const ux = 0.205 * s, uy = hy + 0.43;
-    p.push(part(cyl(0.05, 0.045, 0.3, 8), v.sleeves ? shirt : skin, ux, uy - 0.14, 0, sitting ? -0.35 : 0.03, 0, 0.1 * s));
-    p.push(part(sph(0.058, 8, 6), shirt, ux, uy - 0.04, 0));
+    p.push(part(cyl(0.05, 0.045, 0.3, 6), v.sleeves ? shirt : skin, ux, uy - 0.14, 0, sitting ? -0.35 : 0.03, 0, 0.1 * s));
+    p.push(part(sph(0.058, 6, 4), shirt, ux, uy - 0.04, 0));
     if (phoneArm) {
-      p.push(part(cyl(0.042, 0.038, 0.26, 8), v.sleeves ? shirt : skin, ux - 0.02 * s, uy - 0.3, 0.12, -1.35, 0, 0));
+      p.push(part(cyl(0.042, 0.038, 0.26, 6), v.sleeves ? shirt : skin, ux - 0.02 * s, uy - 0.3, 0.12, -1.35, 0, 0));
       p.push(part(box(0.07, 0.012, 0.14), '#121417', ux - 0.04 * s, uy - 0.27, 0.27, 0.5, 0, 0));
     } else if (sitting) {
-      p.push(part(cyl(0.042, 0.038, 0.26, 8), v.sleeves ? shirt : skin, ux - 0.02 * s, uy - 0.35, 0.17, -1.1, 0, 0));
-      p.push(part(sph(0.045, 6, 5), skin, ux - 0.04 * s, uy - 0.4, 0.3));
+      p.push(part(cyl(0.042, 0.038, 0.26, 6), v.sleeves ? shirt : skin, ux - 0.02 * s, uy - 0.35, 0.17, -1.1, 0, 0));
+      p.push(part(sph(0.045, 5, 4), skin, ux - 0.04 * s, uy - 0.4, 0.3));
     } else {
-      p.push(part(cyl(0.042, 0.038, 0.26, 8), v.sleeves ? shirt : skin, ux + 0.01 * s, uy - 0.42, 0.02, 0.06, 0, 0.06 * s));
-      p.push(part(sph(0.045, 6, 5), skin, ux + 0.015 * s, uy - 0.58, 0.03, 0, 0, 0, 0.9, 1.3, 0.8));
+      p.push(part(cyl(0.042, 0.038, 0.26, 6), v.sleeves ? shirt : skin, ux + 0.01 * s, uy - 0.42, 0.02, 0.06, 0, 0.06 * s));
+      p.push(part(sph(0.045, 5, 4), skin, ux + 0.015 * s, uy - 0.58, 0.03, 0, 0, 0, 0.9, 1.3, 0.8));
     }
     // legs
     if (sitting) {
-      p.push(part(cyl(0.075, 0.062, 0.44, 8), pants, 0.09 * s, hy + 0.02, 0.2, Math.PI / 2, 0, 0));
-      p.push(part(cyl(0.058, 0.05, 0.42, 8), v.shorts ? skin : pants, 0.09 * s, hy - 0.2, 0.42));
+      p.push(part(cyl(0.075, 0.062, 0.44, 6), pants, 0.09 * s, hy + 0.02, 0.2, Math.PI / 2, 0, 0));
+      p.push(part(cyl(0.058, 0.05, 0.42, 6), v.shorts ? skin : pants, 0.09 * s, hy - 0.2, 0.42));
       p.push(part(box(0.1, 0.08, 0.24), shoe, 0.09 * s, hy - 0.42, 0.47)); p.push(part(box(0.1, 0.025, 0.25), sole, 0.09 * s, hy - 0.46, 0.47));
     } else {
-      p.push(part(cyl(0.075, 0.06, 0.44, 8), pants, 0.09 * s, 0.67, 0));
-      p.push(part(cyl(0.058, 0.048, 0.4, 8), v.shorts ? skin : pants, 0.09 * s, 0.26, 0));
+      p.push(part(cyl(0.075, 0.06, 0.44, 6), pants, 0.09 * s, 0.67, 0));
+      p.push(part(cyl(0.058, 0.048, 0.4, 6), v.shorts ? skin : pants, 0.09 * s, 0.26, 0));
       p.push(part(box(0.1, 0.08, 0.24), shoe, 0.09 * s, 0.06, 0.04)); p.push(part(box(0.1, 0.025, 0.25), sole, 0.09 * s, 0.015, 0.04));
     }
   }
-  p.push(part(cyl(0.14, 0.13, 0.14, 12), pants, 0, hy - 0.02, 0, 0, 0, 0, 1, 1, 0.75));
+  p.push(part(cyl(0.14, 0.13, 0.14, 8), pants, 0, hy - 0.02, 0, 0, 0, 0, 1, 1, 0.75));
+  v.colors = { skin, pants, hair, pack: v.pack };
   if (sitting && v.laptop) { p.push(part(box(0.32, 0.02, 0.22), '#b9bcc0', 0, hy + 0.08, 0.36)); p.push(part(box(0.32, 0.22, 0.015), '#2a2d31', 0, hy + 0.19, 0.25, -0.25, 0, 0)); }
   return merge(p);
 }
@@ -187,19 +204,36 @@ export function buildLife(world, campus, scene, opts) {
       const yaw = R() * 6.28; sitting.push([x, z, yaw, -0.44]); sitting.push([x + Math.cos(yaw) * 1.1, z - Math.sin(yaw) * 1.1, yaw + Math.PI * 0.85, -0.44]);
     }
   }
+  // Each variant has a detailed mesh for figures near you and a simple one for the rest; which
+  // figure uses which is refreshed as you move (relod below).
   const figMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-  const figures = [];
+  const figures = [], lods = [];
   for (const [list, sit] of [[standing, false], [sitting, true]]) {
     const NV = SHIRTS.length * 2;
     for (let c = 0; c < NV; c++) {
       const mine = list.filter((_, i) => i % NV === c);
       if (!mine.length) continue;
       const v = { cap: R() < 0.3 ? pick(CAPS) : null, capBack: R() < 0.3, pack: R() < 0.55 ? pick(PACKS) : null, phone: R() < 0.35, sleeves: R() < 0.4, shorts: R() < 0.25, laptop: R() < 0.4 };
-      const mesh = new THREE.InstancedMesh(figureGeometry(sit, SHIRTS[c % SHIRTS.length], v), figMat, mine.length);
-      mine.forEach(([x, z, yaw, dy], i) => place(mesh, i, x, dy || 0, z, yaw));
-      mesh.castShadow = hi; mesh.computeBoundingSphere(); scene.add(mesh); figures.push(mesh);
+      const hiG = figureGeometry(sit, SHIRTS[c % SHIRTS.length], v), loG = figureLo(sit, SHIRTS[c % SHIRTS.length], v.colors);
+      const hiM = new THREE.InstancedMesh(hiG, figMat, mine.length), loM = new THREE.InstancedMesh(loG, figMat, mine.length);
+      for (const m of [hiM, loM]) { m.castShadow = hi; m.frustumCulled = false; m.count = 0; scene.add(m); figures.push(m); }
+      lods.push({ hiM, loM, list: mine });
     }
   }
+  let lodX = 1e9, lodZ = 1e9;
+  const NEAR2 = 75 * 75;
+  function relod(px, pz) {
+    lodX = px; lodZ = pz;
+    for (const L of lods) {
+      let h = 0, l = 0;
+      for (const [x, z, yaw, dy] of L.list) {
+        const near = (x - px) ** 2 + (z - pz) ** 2 < NEAR2;
+        place(near ? L.hiM : L.loM, near ? h++ : l++, x, dy || 0, z, yaw);
+      }
+      L.hiM.count = h; L.loM.count = l; L.hiM.instanceMatrix.needsUpdate = true; L.loM.instanceMatrix.needsUpdate = true;
+    }
+  }
+  relod(0, 0);
 
   // ---- walkers: a pool of animated students kept within a couple of hundred metres of you
   const walks = campusWalks.map(r => {
@@ -232,6 +266,7 @@ export function buildLife(world, campus, scene, opts) {
   };
 
   function update(dt, px, pz, t, playerSpeed) {
+    if ((px - lodX) ** 2 + (pz - lodZ) ** 2 > 64) relod(px, pz);
     // walkers
     for (let i = 0; i < walkers.length; i++) {
       const w = walkers[i];
