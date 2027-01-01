@@ -101,6 +101,8 @@
   #modes { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: auto; background: rgba(12,16,22,0.55); padding: 6px; border-radius: 10px; }
   #modes button { background: transparent; border: 1px solid transparent; color: var(--ink); border-radius: 7px; padding: 6px 9px; font-size: 13px; cursor: pointer; white-space: nowrap; }
   #modes button.on { background: rgba(245,128,37,0.22); border-color: var(--orange); }
+  /* narrow windows: wrap the mode bar onto two rows and lift the key hints above it */
+  @media (max-width: 900px) { body:not(.touch) #modes { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 24px); } body:not(.touch) #hint { bottom: 106px; } }
   #gauge { position: absolute; right: 18px; bottom: 80px; width: 92px; background: rgba(12,16,22,0.7); border-radius: 8px; padding: 10px; display: none; text-align: center; font-size: 12px; }
   #gauge.on { display: block; } #gaugeTrack { height: 120px; width: 14px; margin: 6px auto; background: rgba(255,255,255,0.12); border-radius: 7px; position: relative; overflow: hidden; }
   #gaugeBar { position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(0deg, #2f8cff, #f58025); height: 0; }
