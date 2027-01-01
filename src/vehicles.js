@@ -141,6 +141,17 @@ function makeHorse() {
   return { group: g, legs, neck, tail, seat: [0, 1.9, 0.02] };
 }
 
+// A skateboard: maple deck with kicked-up ends, grip tape, trucks and four wheels.
+function makeSkate() {
+  const g = new THREE.Group(), deck = std('#c8935a', 0.6), grip = std('#1c1d20', 0.95), truck = std('#b9bec4', 0.35, 0.7);
+  add(g, new THREE.BoxGeometry(0.22, 0.025, 0.62), deck, 0, 0.1, 0);
+  add(g, new THREE.BoxGeometry(0.222, 0.004, 0.6), grip, 0, 0.114, 0);
+  for (const z of [-1, 1]) { add(g, new THREE.BoxGeometry(0.22, 0.025, 0.14), deck, 0, 0.125, z * 0.36, z * -0.35, 0, 0); add(g, new THREE.BoxGeometry(0.16, 0.03, 0.05), truck, 0, 0.075, z * 0.24); }
+  const wheels = [];
+  for (const z of [-0.24, 0.24]) for (const x of [-0.09, 0.09]) wheels.push(wheel(g, 0.03, 0.03, x, 0.03, z, '#f2efe6'));
+  return { group: g, wheels, seat: [0, 0.5, 0] };
+}
+
 function makeDrone() {
   const g = new THREE.Group(), body = std('#e9eaec', 0.4, 0.2), dark = std('#22252a', 0.5, 0.3), acc = std('#f58025', 0.4);
   add(g, new THREE.BoxGeometry(0.26, 0.09, 0.34), body, 0, 0, 0);
@@ -169,6 +180,7 @@ export const MODES = {
   cart: { label: 'Golf cart', key: '4', r: 1.15, cam: 10.5, max: 7.5, boost: 8.5, accel: 2.4, turn: 1.25, rev: 3, make: makeCart },
   horse: { label: 'Horse', key: '5', r: 0.8, cam: 9.5, max: 9, boost: 16, accel: 6, turn: 1.9, rev: 1.5, make: makeHorse },
   drone: { label: 'Drone', key: '6', r: 0.35, cam: 5, max: 12, boost: 18, accel: 6, turn: 1.9, make: makeDrone, flying: true },
+  skate: { label: 'Skateboard', key: '7', r: 0.35, cam: 7.5, max: 6, boost: 8.5, accel: 2.6, turn: 2.5, rev: 0.6, make: makeSkate },
 };
 
 // Pose the rider for each vehicle (after the person's own pose() call).
@@ -178,6 +190,13 @@ export function poseRider(p, mode, v, t) {
     p.pose({ blend: 0, time: t });
     for (const a of p.arms) { a.upper.rotation.set(-1.05, 0, -a.side * 0.18); a.fore.rotation.set(-0.35, 0, 0); }
     p.legs[0].hip.rotation.x = -0.15; p.legs[1].hip.rotation.x = 0.2; p.spine.rotation.x = 0.08;
+    return;
+  }
+  if (mode === 'skate') {   // standing, knees soft, arms out for balance, leaning into turns
+    p.pose({ blend: 0, time: t });
+    for (const l of p.legs) { l.hip.rotation.set(-0.18, 0, l.side * 0.14); l.knee.rotation.set(0.32, 0, 0); }
+    for (const a of p.arms) { a.upper.rotation.set(0.1, 0, a.side * (0.55 + 0.1 * Math.sin(t * 1.3))); a.fore.rotation.set(-0.3, 0, 0); }
+    p.spine.rotation.x = 0.12 + Math.min(0.15, sp * 0.02); p.body.position.y -= 0.06;
     return;
   }
   p.pose({ sit: true, time: t });
@@ -231,7 +250,7 @@ export class Ride {
     const m = this.models[this.mode]; if (!m) return;
     m.group.position.copy(pos); m.group.rotation.y = yaw;
     this.wheelA += this.speed * dt / 0.34;
-    if (m.wheels) for (const w of m.wheels) w.rotation.x = this.wheelA * (this.mode === 'scooter' ? 3 : this.mode === 'cart' ? 1.3 : 1);
+    if (m.wheels) for (const w of m.wheels) w.rotation.x = this.wheelA * (this.mode === 'scooter' ? 3 : this.mode === 'cart' ? 1.3 : this.mode === 'skate' ? 11 : 1);
     if (m.crank) { this.crankA += this.speed * dt * 2.4; m.crank.rotation.x = this.crankA; }
     if (m.legs) {
       const sp = Math.abs(this.speed), rate = sp < 0.2 ? 0 : 2.4 + sp * 0.9;
@@ -246,7 +265,7 @@ export class Ride {
       m.tail.rotation.z = Math.sin(t * 1.7) * 0.15; m.tail.rotation.x = -0.1 - Math.min(0.5, sp * 0.05);
       m.group.position.y = Math.abs(Math.sin(this.gait)) * Math.min(0.08, sp * 0.008);
     }
-    if (this.mode === 'bike' || this.mode === 'scooter') m.group.rotation.z = THREE.MathUtils.clamp(-this.lean, -0.35, 0.35);
+    if (this.mode === 'bike' || this.mode === 'scooter' || this.mode === 'skate') m.group.rotation.z = THREE.MathUtils.clamp(-this.lean, -0.35, 0.35);
     poseRider(player, this.mode, this, t);
   }
 }

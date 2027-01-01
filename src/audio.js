@@ -64,7 +64,7 @@ export const sfx = {
 // Called every frame: engine loops follow the vehicle, ambience follows time of day and traffic.
 export function updateAudio(dt, s) {
   if (!ctx) return;
-  const want = { cart: s.mode === 'cart', scooter: s.mode === 'scooter', drone: s.mode === 'drone', bike: s.mode === 'bike' };
+  const want = { cart: s.mode === 'cart', scooter: s.mode === 'scooter', drone: s.mode === 'drone', bike: s.mode === 'bike' || s.mode === 'skate' };
   for (const k of Object.keys(want)) {
     if (want[k] && !loops[k]) loops[k] = makeLoop(k);
     if (loops[k]) {

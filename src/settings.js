@@ -6,14 +6,14 @@ export const ACTIONS = {
   sprint: ['Run / faster / drone down', ['ShiftLeft', 'ShiftRight']], jump: ['Jump / drone up', ['Space']],
   interact: ['Interact', ['KeyE']], cycle: ['Next nearby action', ['KeyQ']], camera: ['Change camera', ['KeyC']],
   find: ['Find a place', ['KeyF']], map: ['Map', ['KeyM']], timetable: ['My classes', ['KeyK']], activities: ['Activities', ['KeyJ']],
-  time: ['Change time of day', ['KeyT']], photo: ['Photo mode', ['KeyP']], mute: ['Mute sound', ['KeyN']], settings: ['Settings', ['KeyH']],
+  time: ['Change time of day', ['KeyT']], say: ['Quick message to players', ['KeyG']], weather: ['Change weather', ['KeyO']], photo: ['Photo mode', ['KeyP']], mute: ['Mute sound', ['KeyN']], settings: ['Settings', ['KeyH']],
 };
 export const DEFAULTS = {
   sens: 1, invertY: false, sprintMode: 'hold', walkSpeed: 1, autoCam: true,
   quality: 'high', viewDist: 1300, crowd: 1, traffic: true, labels: true, minimap: true,
   master: 0.8, effects: 0.8, ambience: 0.6,
   clock: 'game', timeSpeed: 1, hints: true,
-  reduceMotion: false, bigText: false, contrast: false,
+  reduceMotion: false, bigText: false, contrast: false, online: true, weather: 'live',
   binds: {},
 };
 const KEY = 'uta-sim-settings';
@@ -51,6 +51,8 @@ const TABS = {
     ['toggle', 'labels', 'Building labels'],
     ['toggle', 'minimap', 'Mini-map'],
     ['toggle', 'hints', 'Control hints'],
+    ['toggle', 'online', 'Play online: see other students (shares an automatic name, your look and where you are; nothing is saved)'],
+    ['choice', 'weather', 'Weather', [['live', 'Live Arlington weather'], ['clear', 'Clear'], ['cloudy', 'Cloudy'], ['rain', 'Rain'], ['storm', 'Thunderstorm'], ['fog', 'Fog'], ['snow', 'Snow']]],
   ],
   Accessibility: [
     ['toggle', 'reduceMotion', 'Reduce motion (no camera sway or leaning)'],

@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>UTA Simulator: walk the UT Arlington campus in 3D</title>
+<meta name="description" content="Walk, ride or fly around UT Arlington in 3D, built from OpenStreetMap. Live GPS navigation, live weather, other students online, and a horseshoe hunt.">
+<meta property="og:title" content="UTA Simulator: walk the UT Arlington campus in 3D">
+<meta property="og:description" content="Walk, ride or fly around UT Arlington in 3D. Live GPS navigation, live weather and other students online.">
+<meta property="og:image" content="https://sxp6664.github.io/uta-sim/docs/title.png">
+<meta property="og:url" content="https://sxp6664.github.io/uta-sim/">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="A free, unofficial 3D game of The University of Texas at Arlington campus: find your classes, ride a bike, cart or horse, fly a drone. Built from OpenStreetMap data.">
 <meta name="theme-color" content="#10161d">
 <style>
@@ -65,6 +71,21 @@
   @keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(143,211,255,0.8); } 70% { box-shadow: 0 0 0 10px rgba(143,211,255,0); } 100% { box-shadow: 0 0 0 0 rgba(143,211,255,0); } }
   .card p.small { font-size: 12px; margin-top: 16px; }
   #where, #next, #clock, #mini, #nav, #chal, #toast, #prompt, #gauge, #hint, #modes { z-index: 1; }
+  #disc { font: 600 11px/1.3 system-ui, sans-serif; color: #ffd2ad; margin-top: 2px; letter-spacing: 0.02em; }
+  #online { position: absolute; right: 222px; top: 52px; display: flex; align-items: center; gap: 7px; background: rgba(12,16,22,0.62); padding: 5px 10px; border-radius: 14px; font-size: 13px; cursor: pointer; pointer-events: auto; z-index: 1; }
+  #online .dot { width: 9px; height: 9px; border-radius: 50%; background: #888; }
+  #online.online .dot { background: #4cd964; box-shadow: 0 0 0 3px rgba(76,217,100,0.25); } #online.connecting .dot { background: #f5c542; }
+  #say { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); display: none; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: min(720px, 94vw); z-index: 2; pointer-events: auto; }
+  #say.open { display: flex; }
+  #say button { background: rgba(12,16,22,0.85); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 18px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  #say button:hover { background: #0064b1; }
+  #labels .ptag, #labels #mytag { text-align: center; color: #fff; font-size: 12px; }
+  #labels .ptag b { display: block; color: #bfe0ff; font-weight: 700; }
+  #labels .ptag i, #labels #mytag { display: inline-block; font-style: normal; background: #fff; color: #14181f; padding: 4px 9px; border-radius: 12px; margin-bottom: 3px; text-shadow: none; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
+  #labels #mytag { display: none; }
+  .reslist { display: grid; gap: 8px; margin: 14px 0; }
+  .reslist a { display: block; text-align: left; background: rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 14px; color: #fff; text-decoration: none; font-weight: 700; }
+  .reslist a span { display: block; font-weight: 400; font-size: 12px; color: #c8d2dc; } .reslist a:hover { background: #0064b1; }
   #labels div { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-size: 13px; font-weight: 600; color: #ffd2ad; text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.6); padding: 2px 6px; }
   body.contrast #labels div { background: #000; color: #fff; text-shadow: none; border-radius: 4px; opacity: 1 !important; }
   #toast { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); background: rgba(12,16,22,0.75); padding: 8px 16px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity 0.4s; white-space: nowrap; }
@@ -138,7 +159,7 @@
   .st-bind { display: flex; justify-content: space-between; align-items: center; max-width: 460px; font-size: 14px; }
   .st-about { flex-direction: column; align-items: flex-start; color: var(--dim); font-size: 14px; } .st-about a { color: var(--orange); }
   .st-reset { margin-top: 18px; align-self: flex-start; }
-  #howto, #done, #lost, #locDlg { align-items: center; justify-content: center; background: rgba(8,10,14,0.6); }
+  #howto, #done, #lost, #locDlg, #res { align-items: center; justify-content: center; background: rgba(8,10,14,0.6); }
   .card { background: #121922; border: 1px solid rgba(255,255,255,0.15); border-radius: 14px; padding: 26px 32px; max-width: 520px; text-align: center; }
   .card h2 { margin: 6px 0 10px; font-size: 32px; font-weight: 400; } .card p { color: var(--dim); }
   .card .big { font-size: 46px; font-weight: 800; color: var(--orange); margin: 8px 0; }
@@ -159,7 +180,7 @@
   body.touch:not(.drone) #bUp, body.touch:not(.drone) #bDown { visibility: hidden; }
   body.touch #modes { bottom: auto; top: 210px; left: auto; right: 12px; transform: none; flex-direction: column; }
   body.touch #modes kbd { display: none; }
-  @media (max-width: 760px) { #panel { padding: 22px 18px; } h1 { font-size: 38px; } #mini { width: 120px; height: 120px; } #clock { right: 16px; top: 142px; font-size: 13px; } #where { max-width: calc(100vw - 160px); padding: 8px 10px; } #where .n { font-size: 16px; } #toast { top: auto; bottom: 230px; white-space: normal; max-width: 86vw; text-align: center; } #next { top: auto; bottom: 330px; left: 12px; max-width: 60vw; } #nav { top: 112px; bottom: auto; left: 12px; transform: none; max-width: calc(100vw - 168px); padding: 6px 8px; gap: 8px; } #navTo { font-size: 13px; } #navInfo { font-size: 12px; } #chal { top: 188px; } #live { top: 160px; bottom: auto; left: 12px; transform: none; } #locBtn { margin-left: 4px; padding: 7px 8px; } #title { background: rgba(10,14,20,0.84); } .cr-body { flex-direction: column; } .cr-opts { width: 100%; } .cr-prev { min-height: 300px; } }
+  @media (max-width: 760px) { #panel { padding: 22px 18px; } h1 { font-size: 38px; } #mini { width: 120px; height: 120px; } #clock { right: 16px; top: 142px; font-size: 13px; } #where { max-width: calc(100vw - 160px); padding: 8px 10px; } #where .n { font-size: 16px; } #toast { top: auto; bottom: 230px; white-space: normal; max-width: 86vw; text-align: center; } #next { top: auto; bottom: 330px; left: 12px; max-width: 60vw; } #nav { top: 112px; bottom: auto; left: 12px; transform: none; max-width: calc(100vw - 168px); padding: 6px 8px; gap: 8px; } #navTo { font-size: 13px; } #navInfo { font-size: 12px; } #chal { top: 188px; } #live { top: 160px; bottom: auto; left: 12px; transform: none; } #online { right: 16px; top: 172px; } #say { bottom: 250px; } #locBtn { margin-left: 4px; padding: 7px 8px; } #title { background: rgba(10,14,20,0.84); } .cr-body { flex-direction: column; } .cr-opts { width: 100%; } .cr-prev { min-height: 300px; } }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
@@ -186,11 +207,13 @@
 </div>
 
 <div id="hud">
-  <div id="where"><div class="k" id="wk">ON CAMPUS</div><div class="n" id="wn">UTA</div><button id="findBtn">Find a place<span class="keyhint"> (F)</span></button><button id="locBtn" title="Use your real location (stays on your device)">📍 My location</button></div>
+  <div id="where"><div class="k" id="wk">ON CAMPUS</div><div class="n" id="wn">UTA</div><div id="disc"></div><button id="findBtn">Find a place<span class="keyhint"> (F)</span></button><button id="locBtn" title="Use your real location (stays on your device)">📍 My location</button></div>
   <div id="next"><div class="k">NEXT CLASS</div><b id="nextTitle"></b><div id="nextInfo"></div><button class="g" id="nextGo">Guide me</button></div>
   <div id="clock">10:00 AM ☀</div>
   <canvas id="mini" width="380" height="380"></canvas>
-  <div id="labels"></div>
+  <div id="labels"><div id="mytag"></div></div>
+  <div id="online" class="off" title="Players on campus · tap for quick messages (G)"><span class="dot"></span><b>Offline</b></div>
+  <div id="say"></div>
   <div id="nav"><div id="navArrow"><svg viewBox="0 0 24 24"><path d="M12 2 L20 20 L12 15 L4 20 Z" fill="#1a1005"/></svg></div><div><div id="navTo">To</div><div id="navInfo"></div></div><button id="navX" title="Stop guiding">×</button></div>
   <div id="chal"></div>
   <div id="live"><span class="dot"></span><span id="liveTxt">Live location</span><button id="liveGo">Follow me</button><button id="liveX">Stop</button></div>
@@ -209,16 +232,20 @@
 <div id="info"></div>
 <div id="map"><canvas id="mapc"></canvas><div class="t2">Click anywhere to go there · <kbd>M</kbd> or <kbd>Esc</kbd> to close</div></div>
 
+<div id="res" class="full"><div class="card"><div class="kicker">CAMPUS RESOURCES</div><h2 class="serif">Official UTA links</h2><p>These open UTA's own websites in a new tab.</p><div class="reslist"><a href="https://www.uta.edu" target="_blank" rel="noopener">UT Arlington home<span>uta.edu</span></a><a href="https://my.uta.edu" target="_blank" rel="noopener">MyUTA and MyMav<span>Classes, grades, registration</span></a><a href="https://uta.instructure.com/login/saml" target="_blank" rel="noopener">Canvas<span>Course pages and assignments</span></a><a href="https://libraries.uta.edu" target="_blank" rel="noopener">UTA Libraries<span>Books, study rooms, research help</span></a><a href="https://www.uta.edu/help/students.php" target="_blank" rel="noopener">Student help<span>Service desk, housing, health, safety</span></a></div><p class="small">Emergency: call 911, or UTA Police at 817-272-3003.</p><button id="resClose" class="t">Close</button></div></div>
 <div id="pause" class="full"><h2 class="serif">Paused</h2><div id="pmenu"></div></div>
 <div id="creator" class="full"></div>
 <div id="settings" class="full"></div>
 <div id="howto" class="full"><div class="card"><div class="kicker">HOW TO PLAY</div><h2 class="serif">Welcome to UTA</h2>
   <div class="keys">
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Walk (hold <kbd>Shift</kbd> to run). Drag the mouse to look.</span>
-    <span><kbd>1</kbd>–<kbd>6</kbd></span><span>Walk, bike, e-scooter, golf cart, horse or drone</span>
+    <span><kbd>1</kbd>–<kbd>7</kbd></span><span>Walk, bike, e-scooter, golf cart, horse, drone or skateboard</span>
     <span><kbd>F</kbd></span><span>Find any building and get a walking route</span>
     <span><kbd>K</kbd></span><span>My classes: add your timetable and see your next class</span>
     <span><kbd>J</kbd></span><span>Activities: First-day challenge, Mav Run, errands</span>
+    <span><kbd>G</kbd></span><span>Quick messages to other students online (the green dot shows who's on campus)</span>
+    <span><kbd>O</kbd></span><span>Weather: live Arlington, or rain, storm, fog or snow</span>
+    <span>🐴</span><span>Find the 12 horseshoes hidden around campus, and discover every building</span>
     <span><kbd>E</kbd></span><span>Interact: sit on benches, drink water, grab a bike, read building signs</span>
     <span><kbd>C</kbd> <kbd>T</kbd> <kbd>M</kbd></span><span>Change camera · time of day · map</span>
     <span><kbd>Esc</kbd></span><span>Menu, settings and "Get unstuck"</span>
@@ -229,7 +256,7 @@
 <div id="lost" class="full"><div class="card"><div class="kicker">GRAPHICS STOPPED</div><h2 class="serif">Your browser reset the 3D view</h2><p>This usually means the graphics card ran out of memory. Low graphics uses much less.</p><button id="lostLow" class="g">Reload with Low graphics</button><button id="lostRetry" class="t">Try again</button></div></div>
 
 <div id="joy"><div id="knob"></div></div>
-<div id="tbtns"><button id="bUse">USE</button><button id="bUp">UP</button><button id="bFind">FIND</button><button id="bRun">RUN</button><button id="bDown">DOWN</button><button id="bMap">MAP</button><button id="bLoc">ME</button><button id="bMenu" style="grid-column: 3">MENU</button></div>
+<div id="tbtns"><button id="bUse">USE</button><button id="bUp">UP</button><button id="bFind">FIND</button><button id="bRun">RUN</button><button id="bDown">DOWN</button><button id="bMap">MAP</button><button id="bLoc">ME</button><button id="bSay">SAY</button><button id="bMenu" style="grid-column: 3">MENU</button></div>
 
 <script type="module" src="./src/main.js"></script>
 </body>
