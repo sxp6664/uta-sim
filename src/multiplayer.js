@@ -61,7 +61,9 @@ export function createMultiplayer(on) {
   const setStatus = (s) => { M.status = s; on.status?.(M); };
   const emitPlayers = () => on.players?.(M.players);
 
+  let gen = 0;   // bumps on every attempt, so events from a closed peer or connection are ignored
   function teardown() {
+    gen++;
     clearInterval(sendTimer); sendTimer = null; clearTimeout(retryT);
     for (const c of conns.values()) try { c.close(); } catch (e) { /* closing */ }
     conns.clear(); hostConn = null;
@@ -85,21 +87,24 @@ export function createMultiplayer(on) {
     if (!wanted) return;
     const P = window.Peer;
     const id = asHost ? LOBBY : 'utasim-' + token();
+    const g = ++gen, live = () => g === gen;
     try { peer = new P(id, { debug: 0 }); } catch (e) { retry(4000); return; }
     peer.on('error', (e) => {
-      if (e.type === 'unavailable-id' && asHost) { try { peer.destroy(); } catch (x) { /* closing */ } peer = null; attempt(false); return; }
+      if (!live()) return;
+      if (e.type === 'unavailable-id' && asHost) { gen++; try { peer.destroy(); } catch (x) { /* closing */ } peer = null; attempt(false); return; }
       if (e.type === 'peer-unavailable' && !asHost) { retry(300 + Math.random() * 700); return; }   // host vanished: try to become it
       if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) retry(3000 + Math.random() * 3000);
     });
     peer.on('open', (myId) => {
+      if (!live()) return;
       me.id = myId;
       if (asHost) {
         M.role = 'host'; setStatus('online');
         peer.on('connection', (c) => {
           if (conns.size >= MAX_PLAYERS - 1) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); }); return; }
-          c.on('open', () => conns.set(c.peer, c));
+          c.on('open', () => { if (live()) conns.set(c.peer, c); });
           c.on('data', (d) => {
-            if (!d || typeof d !== 'object') return;
+            if (!live() || !d || typeof d !== 'object') return;
             if (d.t === 's') { const s = clean({ ...d.s, id: c.peer }); if (s) M.players.set(c.peer, s); }
             else if (d.t === 'm' && Number.isInteger(d.k) && d.k >= 0 && d.k < QUICK.length) {
               const out = { t: 'm', id: c.peer, k: d.k };
@@ -107,7 +112,7 @@ export function createMultiplayer(on) {
               on.message?.(c.peer, d.k);
             }
           });
-          const gone = () => { conns.delete(c.peer); M.players.delete(c.peer); emitPlayers(); };
+          const gone = () => { if (!live()) return; conns.delete(c.peer); M.players.delete(c.peer); emitPlayers(); };
           c.on('close', gone); c.on('error', gone);
         });
         sendTimer = setInterval(() => {
@@ -121,13 +126,15 @@ export function createMultiplayer(on) {
       } else {
         M.role = 'guest';
         hostConn = peer.connect(LOBBY, { reliable: true });
-        const failT = setTimeout(() => { if (!hostConn?.open) retry(); }, 8000);
+        const hc = hostConn;
+        const failT = setTimeout(() => { if (live() && !hc.open) retry(); }, 10000);
         hostConn.on('open', () => {
+          if (!live()) return;
           clearTimeout(failT); setStatus('online');
           sendTimer = setInterval(() => { const s = mine(); if (s && hostConn?.open) hostConn.send({ t: 's', s }); prune(); emitPlayers(); }, SEND_MS);
         });
         hostConn.on('data', (d) => {
-          if (!d || typeof d !== 'object') return;
+          if (!live() || !d || typeof d !== 'object') return;
           if (d.t === 'w' && Array.isArray(d.p)) {
             const seen = new Set();
             for (const raw of d.p.slice(0, MAX_PLAYERS)) { const s = clean(raw); if (!s || s.id === me.id) continue; seen.add(s.id); M.players.set(s.id, s); }
@@ -135,11 +142,12 @@ export function createMultiplayer(on) {
           } else if (d.t === 'm' && typeof d.id === 'string' && Number.isInteger(d.k) && d.k >= 0 && d.k < QUICK.length) on.message?.(d.id, d.k);
           else if (d.t === 'full') { wanted = false; teardown(); setStatus('full'); }
         });
-        hostConn.on('close', () => retry());
-        hostConn.on('error', () => retry());
+        hostConn.on('close', () => { if (live()) retry(); });
+        hostConn.on('error', () => { if (live()) retry(); });
       }
     });
-    peer.on('disconnected', () => retry(2000 + Math.random() * 2000));
+    // losing the broker doesn't drop live WebRTC links: reconnect quietly, and start over only if that fails
+    peer.on('disconnected', () => { if (!live()) return; const p = peer; setTimeout(() => { if (live() && p && !p.destroyed && p.disconnected) try { p.reconnect(); } catch (e) { retry(); } }, 1500); });
   }
 
   M.start = (stateFn) => {
